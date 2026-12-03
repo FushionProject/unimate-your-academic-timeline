@@ -1,3 +1,4 @@
+import { observeAiAttempt } from "../src/lib/ai-usage-observation.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parseEnv } from "node:util";
@@ -361,6 +362,7 @@ async function productionRequest(item, modelEnv = {}) {
   const requests = [];
   let provenance;
   const context = vm.createContext({
+    observeAiAttempt,
     ...grounding,
     Request,
     Response,

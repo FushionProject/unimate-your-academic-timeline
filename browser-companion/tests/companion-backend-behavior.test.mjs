@@ -1,3 +1,4 @@
+import { observeAiAttempt } from "../../src/lib/ai-usage-observation.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -40,6 +41,7 @@ function serverFunctions(names, globals = {}) {
     .join("\n")
     .replaceAll("import.meta.env.DEV", "false");
   const context = vm.createContext({
+    observeAiAttempt,
     Request,
     Response,
     URL,

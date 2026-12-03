@@ -1,3 +1,4 @@
+import { observeAiAttempt } from "../../src/lib/ai-usage-observation.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -29,6 +30,7 @@ function serverHelpers(names, globals = {}) {
     .join("\n")
     .replaceAll("import.meta.env.DEV", "false");
   const context = vm.createContext({
+    observeAiAttempt,
     Request,
     Response,
     Headers,
@@ -116,6 +118,7 @@ function serverHelpers(names, globals = {}) {
         AbortSignal,
         crypto,
         require: (name) => {
+          if (name === "./beta-access.ts") return { betaAccessEnabled: () => false };
           assert.equal(name, "./supabase-service.ts");
           return { supabaseServiceHeaders };
         },
@@ -588,6 +591,7 @@ assert.equal(
   );
   let reply;
   const context = vm.createContext({
+    observeAiAttempt,
     exports: {},
     crypto,
     fetch: async () => reply,
@@ -644,6 +648,7 @@ assert.equal(
   let billing;
   let refetches = 0;
   const context = vm.createContext({
+    observeAiAttempt,
     useBillingStatus: () => billing,
     useAuth: () => ({ user: { id: "synthetic-gate-user" } }),
     useState: (value) => [value, () => {}],

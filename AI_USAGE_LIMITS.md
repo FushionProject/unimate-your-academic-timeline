@@ -1,5 +1,84 @@
 # UniMate AI Usage Limits
 
+## Affordability audit — December 2, 2026
+
+The configured price and allowances below have **not** been proven profitable.
+The current review keeps both $9.99 and the proposed $12.99 price open; no price,
+allowance, public access, payment-mode or hosted configuration changed in this audit.
+
+Server-enforced generation limits in the reviewed code:
+
+| Request | Maximum output tokens per provider call |
+| --- | ---: |
+| Ask UniMate | 1,024 |
+| Companion, screenshot or text | 320 normally; 800 for detail requests |
+| Dashboard chat / other dashboard assistance | 512 / 300 |
+| Syllabus dates | 4,000 |
+| Syllabus resources / study map | 2,000 |
+| Optional Ask related concepts | 120 additional |
+
+All calls use the shared 4,000-token hard upper bound. A request for a ten-page
+report does not raise these limits. History is at most ten messages, 4,000
+characters each and 12,000 characters combined. Questions are limited to 4,000
+characters; dashboard context to 30,000; syllabus input to 80,000 (date extraction
+uses a 40,000-character context); study-map items to 60,000 serialized characters.
+These character limits are **not** exact input-token or dollar bounds. Screenshot
+byte size likewise does not determine image-token cost.
+
+Cost findings:
+
+- The existing durable ledger estimates tokens from character counts; it does not
+  establish provider-billed usage or enforce a per-account dollar ceiling.
+- Both text and vision default to `gpt-5.4-mini`; deployment overrides must still
+  be verified before a paid test. No hosted configuration was read in this audit.
+- Ask may call SerpAPI for search and may make a second AI call for related
+  concepts when enabled. Include both in economics; search fees are not OpenAI tokens.
+- The shared text allowance includes study-map generation, which has a larger
+  input/output budget than ordinary chat. Do not price all 750 responses as short chats.
+- Date and resource extraction each reserve the syllabus bucket. A workflow
+  invoking both needs both costs and both reservations counted; one import must
+  not silently be assumed to mean one provider call.
+- Truncation, grounding rejection, transport failure and cancellation can cost
+  money even when no useful answer arrives. There are no blind server retries in
+  these generation helpers; subsequent client attempts still need counting.
+- The 25/day screenshot limit prevents a 39-screenshot sitting on an ordinary
+  Pro account. This audit does not change it or bypass access controls.
+
+### Preparing an actual cost test
+
+`AI_USAGE_OBSERVATION_ENABLED=true` enables server-only JSON log events named
+`unimate_ai_attempt`. It defaults to false and is not enabled on a deployment by
+this change. Each bounded OpenAI transport attempt records its unique attempt ID,
+server-generated reservation/action ID, feature and step, requested/returned
+model, provider request/completion IDs, input/output/cache/reasoning token counts,
+image count, output cap, elapsed time, HTTP status and finish reason. Main Ask and
+optional concept calls share an action ID. Separate client resubmissions receive
+new reservation IDs; the test runner must group those under its own action label.
+
+The observer runs before application response validation, so a truncated answer
+is included. No prompts, image data, answers, account identifiers or credentials
+are logged. Missing/invalid usage stays `null`, never zero. Reasoning tokens are
+already part of output usage; cached tokens are part of input usage. Logging
+failure never retries generation. Timeout billing remains unknown until reconciled.
+
+This is test instrumentation, **not** a durable dollar ledger, a guaranteed log
+delivery mechanism, or a spending cutoff. Archive the private test logs promptly
+under the host's retention policy and reconcile with provider usage. A terminated
+server may lose a log event. Use verified rates for the actual returned model;
+if cached usage is missing, don't invent a cache discount. Do not publish a
+complete cost total while attempts are missing or their usage is unresolved.
+
+Offline checks: `npm run capacity:test` includes real server request assembly for
+a ten-page request with mocked provider responses, capped output, no automatic
+retry, usage retained for truncation, and privacy/missing-usage checks. These
+checks make no paid calls and do not establish answer quality or profitability.
+The existing `npm run companion:eval:check` also assembles production requests
+offline without reading credentials. Real measured testing still needs an
+approved dollar budget and a verified model, bounded workload and stop rule.
+
+Provider usage field reference:
+[Chat completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
+
 ## Launch defaults
 
 The product allowance is stricter than the infrastructure limits below: Free has two lifetime AI syllabus parses and no Ask or Companion; Pro has 750 text requests/month shared across AI text features, 30 syllabus parses/month, and 300 screenshots/month with a 25/day cap. Calendar resets use UTC. These are reserved attempts: a request that reaches the provider can consume allowance even if that provider fails. A capacity/circuit denial happens before product allowance is consumed.
