@@ -94,6 +94,7 @@ const context = vm.createContext({
   useCourses: () => ({}),
   useAssignments: () => ({}),
   useAddCourse: () => ({}),
+  useSaveCourseSyllabus: () => ({}),
   useAddAssignment: () => ({}),
   ArrowLeft: () => null,
   Loader2: () => null,

@@ -997,7 +997,8 @@ assert.equal(
     assert.equal(options.headers.Authorization, "Bearer student-jwt");
     assert.equal(options.headers.apikey, "publishable");
     assert.equal(signal, request.signal);
-    assert.ok(Number(url.searchParams.get("limit")) <= 30);
+    // Bounded: a full semester ahead (120) plus a month of catch-up (30).
+    assert.ok(Number(url.searchParams.get("limit")) <= 120);
     assert.equal(
       url.searchParams.get(url.pathname.endsWith("/courses") ? "id" : "course_id"),
       "eq.course-1",

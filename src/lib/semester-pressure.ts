@@ -1,7 +1,12 @@
 import { addWeeks, differenceInCalendarWeeks, endOfWeek, format, startOfWeek } from "date-fns";
 import type { Assignment, Course } from "./courses";
 
-export type AcademicItemType = "exam" | "project" | "paper" | "quiz" | "assignment";
+export type AcademicItemType = "exam" | "project" | "paper" | "quiz" | "assignment" | "break";
+
+/** No-class days and breaks stay on the timeline but are never work to do. */
+export function isBreakItem(item: { itemType: AcademicItemType }): boolean {
+  return item.itemType === "break";
+}
 export type PressureLevel = "empty" | "light" | "moderate" | "busy" | "overloaded";
 
 export interface PressureItem extends Assignment {
@@ -37,7 +42,7 @@ function calendarDayKey(date: Date): string {
 /** Builds a calm, deterministic daily brief from the deadline data already loaded. */
 export function buildDailyBrief(items: PressureItem[], today = new Date()): DailyBrief {
   const todayKey = calendarDayKey(today);
-  const unfinished = items.filter((item) => !item.completed);
+  const unfinished = items.filter((item) => !item.completed && !isBreakItem(item));
   const dueToday = unfinished.filter((item) => calendarDayKey(new Date(item.due_at)) === todayKey);
   const overdue = unfinished.filter((item) => calendarDayKey(new Date(item.due_at)) < todayKey);
   const upcoming = unfinished.filter((item) => calendarDayKey(new Date(item.due_at)) > todayKey);
@@ -47,13 +52,19 @@ export function buildDailyBrief(items: PressureItem[], today = new Date()): Dail
     dueToday,
     overdue,
     upcoming,
-    completedCount: items.filter((item) => item.completed).length,
-    totalCount: items.length,
+    completedCount: items.filter((item) => item.completed && !isBreakItem(item)).length,
+    totalCount: items.filter((item) => !isBreakItem(item)).length,
   };
 }
 
 export function inferAcademicItemType(name: string): AcademicItemType {
   const normalized = name.toLowerCase();
+  if (
+    /\bno (?:class|classes|lecture|school)\b|\bholiday\b|\brecess\b|\b(?:spring|fall|autumn|winter|thanksgiving|reading|mid-?semester|mid-?term) break\b/.test(
+      normalized,
+    )
+  )
+    return "break";
   if (/\b(midterm|final|exam|test)\b/.test(normalized)) return "exam";
   if (/\b(project|presentation|portfolio)\b/.test(normalized)) return "project";
   if (/\b(paper|essay|report|proposal)\b/.test(normalized)) return "paper";
@@ -81,7 +92,7 @@ export function buildPressureItems(assignments: Assignment[], courses: Course[])
         course: courses.find((course) => course.id === assignment.course_id),
         itemType,
         // Pressure measures deadline density, not an inferred difficulty.
-        pressureWeight: assignment.completed ? 0 : 1,
+        pressureWeight: assignment.completed || itemType === "break" ? 0 : 1,
       };
     })
     .sort((left, right) => new Date(left.due_at).getTime() - new Date(right.due_at).getTime());
@@ -89,7 +100,7 @@ export function buildPressureItems(assignments: Assignment[], courses: Course[])
 
 export function buildSemesterWeeks(items: PressureItem[], today = new Date()): PressureWeek[] {
   const openDates = items
-    .filter((item) => !item.completed)
+    .filter((item) => !item.completed && !isBreakItem(item))
     .map((item) => new Date(item.due_at))
     .sort((left, right) => left.getTime() - right.getTime());
   const earliest = openDates[0];

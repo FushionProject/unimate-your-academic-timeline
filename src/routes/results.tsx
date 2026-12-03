@@ -11,7 +11,13 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { useAddAssignment, useAddCourse, useAssignments, useCourses } from "../lib/courses";
+import {
+  useAddAssignment,
+  useAddCourse,
+  useAssignments,
+  useCourses,
+  useSaveCourseSyllabus,
+} from "../lib/courses";
 import { useAuth } from "../lib/auth-context";
 import { ProtectedRoute } from "../components/protected-route";
 import { syllabusResultStorageKey } from "../lib/syllabus-results";
@@ -89,6 +95,7 @@ function Results() {
     accountScope.current = { userId: user?.id ?? null };
   const mounted = useRef(true);
   const addCourse = useAddCourse();
+  const saveCourseSyllabus = useSaveCourseSyllabus();
   const addAssignment = useAddAssignment();
   const hasIncompleteItems = items.some(
     (item) => !item.title.trim() || !syllabusDateToIso(item.due_date),
@@ -218,6 +225,13 @@ function Results() {
           setSaveMessage(`Saving your dates… ${done} of ${total} checked.`),
       });
       assertCurrent();
+      if (syllabusText?.trim()) {
+        // Best effort: the dates are already saved even if this fails.
+        await saveCourseSyllabus
+          .mutateAsync({ courseId: course.id, syllabusText })
+          .catch(() => false);
+        assertCurrent();
+      }
       setSavedCourseId(course.id);
       setSaved(true);
       setSaveMessage(

@@ -1,6 +1,8 @@
 /** Server-only provider settings. Never import this module into a browser bundle. */
 export const AI_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions";
-export const DEFAULT_AI_MODEL = "gpt-5.4-mini";
+// GPT-6 Luna: $0.10 / $0.50 per 1M tokens, $0.01 cached input. Override with
+// OPENAI_TEXT_MODEL / OPENAI_VISION_MODEL to compare another model.
+export const DEFAULT_AI_MODEL = "gpt-6-luna";
 
 export type AiProviderErrorCode =
   | "AI_BILLING_UNAVAILABLE"
@@ -177,8 +179,8 @@ export function aiCompletionBody(
     model,
     messages,
     max_completion_tokens: Math.max(1, Math.min(4000, Math.floor(maxTokens))),
-    // Default mini supports no-reasoning mode: predictable latency and no hidden
-    // reasoning consuming a small answer budget. Other overrides need an eval.
+    // The default model supports no-reasoning mode: predictable latency and no
+    // hidden reasoning tokens billed as output. Other overrides need an eval.
     ...(model === DEFAULT_AI_MODEL || model.startsWith(`${DEFAULT_AI_MODEL}-`)
       ? { reasoning_effort: "none" }
       : {}),

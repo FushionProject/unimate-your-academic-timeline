@@ -65,6 +65,10 @@ const assignments = [
 assert.equal(inferAcademicItemType("Final exam"), "exam");
 assert.equal(inferAcademicItemType("Research paper"), "paper");
 assert.equal(inferAcademicItemType("Weekly worksheet"), "assignment");
+assert.equal(inferAcademicItemType("Spring Break - No Class"), "break");
+assert.equal(inferAcademicItemType("No Class - Holiday"), "break");
+assert.equal(inferAcademicItemType("Break-even analysis homework"), "assignment");
+assert.equal(inferAcademicItemType("Exam Retakes"), "exam");
 assert.equal(pressureLevel(0), "empty");
 assert.equal(pressureLevel(5), "busy");
 assert.equal(pressureLevel(6), "overloaded");
@@ -140,5 +144,61 @@ assert.deepEqual(
 );
 assert.equal(dailyBrief.completedCount, 1);
 assert.equal(dailyBrief.totalCount, 4);
+
+// No-class days stay visible but are never work: no focus, counts, or pressure.
+{
+  const breakBrief = buildDailyBrief(
+    buildPressureItems(
+      [
+        {
+          ...assignments[0],
+          id: "break",
+          name: "Fall Break - No Class",
+          due_at: "2026-09-14T12:00:00.000Z",
+        },
+        { ...assignments[1], id: "real", name: "Problem set", due_at: "2026-09-16T12:00:00.000Z" },
+      ],
+      courses,
+    ),
+    new Date("2026-09-15T08:00:00.000Z"),
+  );
+  assert.equal(breakBrief.focus?.id, "real");
+  assert.equal(breakBrief.overdue.length, 0);
+  assert.equal(breakBrief.totalCount, 1);
+}
+
+// Uploaded syllabus text reaches the assistant, compacted and within budget.
+{
+  const withSyllabus = JSON.parse(
+    courseworkEvidence(
+      [
+        {
+          ...courses[0],
+          syllabus_context: "Grading:   Exams 60%\n\n\n\nExam 2 covers chapters 5-8",
+        },
+      ],
+      [],
+      "America/Chicago",
+      new Date("2026-11-11T12:00:00Z"),
+    ).evidence,
+  );
+  assert.equal(
+    withSyllabus.courses[0].syllabus,
+    "Grading: Exams 60%\n\nExam 2 covers chapters 5-8",
+  );
+  const long = "x".repeat(200_000);
+  const many = JSON.parse(
+    courseworkEvidence(
+      Array.from({ length: 6 }, (_, i) => ({ ...courses[0], id: `c${i}`, syllabus_context: long })),
+      [],
+      "UTC",
+    ).evidence,
+  );
+  const total = many.courses.reduce(
+    (sum: number, c: { syllabus?: string }) => sum + (c.syllabus?.length || 0),
+    0,
+  );
+  assert.ok(total <= 48_000, "syllabus text stays within the prompt budget");
+}
 
 console.log("PASS transparent semester pressure and daily brief calculations");

@@ -1,14 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
   ChevronRight,
   Circle,
-  Clock3,
   Filter,
-  Flame,
-  Layers3,
   Loader2,
   MessageCircleQuestion,
   NotebookPen,
@@ -18,7 +15,14 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { format, isAfter, isBefore, startOfDay } from "date-fns";
+import {
+  addDays,
+  differenceInCalendarDays,
+  format,
+  isBefore,
+  startOfDay,
+  startOfWeek,
+} from "date-fns";
 import { ProtectedRoute } from "../components/protected-route";
 import {
   useAddAssignment,
@@ -34,6 +38,7 @@ import {
   buildPressureItems,
   buildSemesterWeeks,
   describePressureWeek,
+  isBreakItem,
   type AcademicItemType,
   type PressureItem,
   type PressureLevel,
@@ -79,6 +84,7 @@ const itemTypeLabels: Record<AcademicItemType, string> = {
   paper: "Paper",
   project: "Project",
   exam: "Exam",
+  break: "No class",
 };
 
 function Dashboard() {
@@ -155,15 +161,20 @@ function Dashboard() {
       ),
     [weeks],
   );
-  const selectedWeek = weeks.find((week) => week.id === selectedWeekId) || busiestWeek;
+  const currentWeekId = format(startOfWeek(new Date(), { weekStartsOn: 1 }), "yyyy-MM-dd");
+  // Default to this week, so "Plan this week" never points at a past week.
+  const selectedWeek =
+    weeks.find((week) => week.id === selectedWeekId) ||
+    weeks.find((week) => week.id === currentWeekId) ||
+    busiestWeek;
   const today = startOfDay(new Date());
-  const nextTwoWeeks = new Date(today);
-  nextTwoWeeks.setDate(nextTwoWeeks.getDate() + 14);
-  const upcomingCount = pressureItems.filter((item) => {
+  const weekAhead = addDays(today, 7);
+  const thisWeekItems = pressureItems.filter((item) => {
     const due = new Date(item.due_at);
-    return !item.completed && !isBefore(due, today) && !isAfter(due, nextTwoWeeks);
-  }).length;
-  const activeCourseCount = new Set(pressureItems.map((item) => item.course_id)).size;
+    return (
+      !item.completed && !isBreakItem(item) && !isBefore(due, today) && isBefore(due, weekAhead)
+    );
+  });
   const loading = coursesLoading || assignmentsLoading;
   const loadError = coursesError || assignmentsError;
   useEffect(() => {
@@ -296,8 +307,8 @@ function Dashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
-        <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
+        <header className="mb-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
               {classic ? "Semester map" : format(new Date(), "EEEE, MMMM d")}
@@ -314,10 +325,16 @@ function Dashboard() {
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
               {classic
                 ? "UniMate maps deadline density from your syllabus. It shows when work clusters—it does not pretend to know how difficult your assignments are."
-                : "Your next step, your classes, and a little help when you need it."}
+                : "Your next step, this week, and a little help when you need it."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/planner"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:brightness-95"
+            >
+              <Upload className="h-4 w-4" /> Upload syllabus
+            </Link>
             {proLoading ? (
               <span className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> Checking Companion
@@ -358,28 +375,16 @@ function Dashboard() {
                 Companion
               </a>
             )}
-            <Link
-              to="/planner"
-              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:brightness-95"
-            >
-              <Upload className="h-4 w-4" /> Upload syllabus
-            </Link>
           </div>
         </header>
-        <div className="mb-5 flex justify-end">
-          <ExperienceSwitch />
-        </div>
 
         {loading ? (
-          <div
-            className="grid min-h-[30rem] place-items-center rounded-3xl border border-border/60 bg-card/70"
-            role="status"
-            aria-live="polite"
-          >
-            <div className="text-center">
-              <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" aria-hidden />
-              <p className="mt-3 text-sm font-medium text-foreground">Loading your semester…</p>
-              <p className="mt-1 text-xs text-muted-foreground">Your deadlines are on the way.</p>
+          <div className="space-y-5" role="status" aria-live="polite">
+            <span className="sr-only">Loading your semester…</span>
+            <div className="h-56 animate-pulse rounded-3xl border border-border/60 bg-card/70" />
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+              <div className="h-72 animate-pulse rounded-3xl border border-border/60 bg-card/70" />
+              <div className="h-72 animate-pulse rounded-3xl border border-border/60 bg-card/70" />
             </div>
           </div>
         ) : loadError ? (
@@ -406,9 +411,8 @@ function Dashboard() {
             </div>
           </div>
         ) : (
-          <div className="space-y-6">
-            <SavedAssignments />
-            {!classic && (
+          <div className="space-y-5">
+            {!classic && courses.length === 0 && (
               <SemesterStart
                 courseCount={courses.length}
                 deadlineCount={assignments.length}
@@ -447,26 +451,29 @@ function Dashboard() {
                     <NotebookPen className="h-5 w-5 text-primary" /> Capture my first note
                   </Link>
                 </div>
-                <p className="mt-4 text-xs text-muted-foreground">
-                  Browser Companion is available with Pro. Find setup instructions from the button
-                  above.
-                </p>
               </section>
             )}
+
             {courses.length > 0 && (
-              <section className="overflow-hidden rounded-3xl border border-[#F5C518]/45 bg-card shadow-[var(--shadow-card)]">
-                <div className="grid gap-0 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.75fr)]">
-                  <div className="p-5 sm:p-6">
+              <section
+                aria-labelledby="today-heading"
+                className="overflow-hidden rounded-3xl border border-[#F5C518]/45 bg-card shadow-[var(--shadow-card)]"
+              >
+                <div className="grid gap-0 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,0.8fr)]">
+                  <div className="p-5 sm:p-7">
                     <div className="flex items-center gap-2">
                       <LogoMark className="h-7 w-7" />
-                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                        {classic ? "Today" : "YOUR NEXT SMALL STEP"}
+                      <p
+                        id="today-heading"
+                        className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground"
+                      >
+                        {classic ? "Today" : "Your next step"}
                       </p>
                     </div>
                     {dailyBrief.focus ? (
                       <>
-                        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-                          Start with {dailyBrief.focus.name}
+                        <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                          {dailyBrief.focus.name}
                         </h2>
                         <p className="mt-2 text-sm text-muted-foreground">
                           {dailyBrief.focus.course?.name || "Your course"} ·{" "}
@@ -475,7 +482,7 @@ function Dashboard() {
                             ? " · Past due"
                             : dailyBrief.dueToday.includes(dailyBrief.focus)
                               ? " · Due today"
-                              : " · Your next deadline"}
+                              : ` · ${dueInLabel(dailyBrief.focus.due_at)}`}
                         </p>
                         <div className="mt-5 flex flex-wrap gap-2">
                           <a
@@ -499,22 +506,16 @@ function Dashboard() {
                       </>
                     ) : (
                       <>
-                        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+                        <h2 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">
                           {assignments.length
                             ? "You’re clear for now."
                             : "Your next step will land here."}
                         </h2>
                         <p className="mt-2 max-w-xl text-sm text-muted-foreground">
                           {assignments.length
-                            ? "Nothing unfinished is on your saved timeline. Capture a note, ask a question, or enjoy the breathing room."
-                            : "Add the dates from your syllabus to see what’s coming up. You can also add a deadline manually below."}
+                            ? "Nothing unfinished is on your saved timeline. Ask a question, capture a note, or enjoy the breathing room."
+                            : "Upload a syllabus to fill in your semester, or add a deadline below."}
                         </p>
-                        <Link
-                          to="/notes"
-                          className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-sm font-semibold text-foreground hover:border-primary/50"
-                        >
-                          <NotebookPen className="h-4 w-4 text-primary" /> Open notes
-                        </Link>
                       </>
                     )}
                     {completionMessage && (
@@ -526,20 +527,45 @@ function Dashboard() {
                         {completionMessage}
                       </p>
                     )}
+                    <form action="/ask" method="get" className="mt-6" role="search">
+                      <label htmlFor="home-ask" className="sr-only">
+                        Ask UniMate about your semester
+                      </label>
+                      <div className="flex items-center gap-2 rounded-2xl border border-border bg-background p-1.5 pl-4 focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/20">
+                        <MessageCircleQuestion
+                          className="h-4 w-4 shrink-0 text-primary"
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="home-ask"
+                          name="prompt"
+                          required
+                          maxLength={4000}
+                          placeholder="Ask about your classes… “When is my next exam?”"
+                          className="min-h-10 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl bg-foreground px-3.5 text-sm font-semibold text-background transition hover:opacity-90"
+                        >
+                          Ask <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </form>
                   </div>
-                  <div className="border-t border-border/60 bg-[#F5C518]/10 p-5 sm:p-6 lg:border-l lg:border-t-0">
-                    <h3 className="text-sm font-semibold text-foreground">Your day at a glance</h3>
+                  <div className="border-t border-border/60 bg-[#F5C518]/10 p-5 sm:p-7 lg:border-l lg:border-t-0">
+                    <h3 className="text-sm font-semibold text-foreground">At a glance</h3>
                     <dl className="mt-4 grid grid-cols-3 gap-2 lg:grid-cols-1">
                       <DailyStat label="Due today" value={dailyBrief.dueToday.length} />
-                      <DailyStat label="To catch up" value={dailyBrief.overdue.length} />
-                      <DailyStat label="Coming next" value={dailyBrief.upcoming.length} />
+                      <DailyStat label="Next 7 days" value={thisWeekItems.length} />
+                      <DailyStat label="Past due" value={dailyBrief.overdue.length} />
                     </dl>
                     {dailyBrief.totalCount > 0 && (
                       <div className="mt-5">
                         <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
                           <span>Semester progress</span>
                           <span>
-                            {dailyBrief.completedCount} of {dailyBrief.totalCount} cleared
+                            {dailyBrief.completedCount} of {dailyBrief.totalCount} done
                           </span>
                         </div>
                         <div
@@ -561,293 +587,282 @@ function Dashboard() {
                 </div>
               </section>
             )}
-            <section className="grid gap-3 sm:grid-cols-3">
-              <SummaryCard
-                icon={<Flame className="h-4 w-4" />}
-                label="Busiest saved week"
-                value={busiestWeek?.pressure ? busiestWeek.label : "No deadlines yet"}
-                detail={
-                  busiestWeek?.pressure
-                    ? describePressureWeek(busiestWeek)
-                    : "Upload a syllabus to begin."
-                }
-              />
-              <SummaryCard
-                icon={<Clock3 className="h-4 w-4" />}
-                label="Next 14 days"
-                value={`${upcomingCount} deadline${upcomingCount === 1 ? "" : "s"}`}
-                detail="Based only on dates you have confirmed."
-              />
-              <SummaryCard
-                icon={<Layers3 className="h-4 w-4" />}
-                label="Mapped courses"
-                value={`${activeCourseCount || courses.length} course${(activeCourseCount || courses.length) === 1 ? "" : "s"}`}
-                detail={`${pressureItems.length} semester item${pressureItems.length === 1 ? "" : "s"} saved.`}
-              />
-            </section>
 
-            <section className="rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)] sm:p-6">
-              <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <CalendarDays className="h-5 w-5 text-primary" />
-                    <h2 className="text-lg font-semibold text-foreground">Semester pressure</h2>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Recent and upcoming weeks. Darker weeks have more unfinished deadlines close
-                    together.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Filter className="h-4 w-4 text-muted-foreground" />
-                  <select
-                    value={courseFilter}
-                    onChange={(event) => setCourseFilter(event.target.value)}
-                    aria-label="Filter semester map by course"
-                    className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+            <SavedAssignments />
+
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+              <div className="space-y-5">
+                {courses.length > 0 && (
+                  <section
+                    aria-labelledby="this-week-heading"
+                    className="rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)] sm:p-6"
                   >
-                    <option value="all">All courses</option>
-                    {courses.map((course) => (
-                      <option key={course.id} value={course.id}>
-                        {course.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    value={typeFilter}
-                    onChange={(event) =>
-                      setTypeFilter(event.target.value as AcademicItemType | "all")
-                    }
-                    aria-label="Filter semester map by item type"
-                    className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
-                  >
-                    <option value="all">All item types</option>
-                    {Object.entries(itemTypeLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto pb-2">
-                <div className="grid min-w-max grid-flow-col auto-cols-[56px] gap-2">
-                  {weeks.map((week) => (
-                    <button
-                      key={week.id}
-                      type="button"
-                      onClick={() => setSelectedWeekId(week.id)}
-                      aria-label={`${week.label}: ${week.items.length} deadlines, ${pressureLabels[week.level]}`}
-                      aria-pressed={selectedWeek?.id === week.id}
-                      className={`group min-h-24 rounded-xl border p-2 text-left transition hover:-translate-y-0.5 hover:shadow-sm ${pressureStyles[week.level]} ${selectedWeek?.id === week.id ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
-                    >
-                      <span className="block text-[10px] font-medium opacity-70">
-                        {week.shortLabel}
-                      </span>
-                      <span className="mt-4 block text-xl font-bold">{week.items.length}</span>
-                      <span className="block text-[9px] font-semibold uppercase tracking-wide opacity-75">
-                        {pressureLabels[week.level]}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {outsideMapCount > 0 && (
-                <p className="mt-3 text-xs text-muted-foreground">
-                  {outsideMapCount} saved {outsideMapCount === 1 ? "date is" : "dates are"} outside
-                  this window. Every saved date remains in the timeline below.
-                </p>
-              )}
-              <div className="mt-4 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
-                {(Object.keys(pressureLabels) as PressureLevel[]).map((level) => (
-                  <span key={level} className="inline-flex items-center gap-1.5">
-                    <span className={`h-3 w-3 rounded border ${pressureStyles[level]}`} />
-                    {pressureLabels[level]}
-                  </span>
-                ))}
-              </div>
-
-              {selectedWeek && (
-                <div className="mt-5 flex flex-col gap-4 rounded-2xl border border-border/60 bg-background/70 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-                      {selectedWeek.label}
-                    </p>
-                    <p className="mt-1 font-medium text-foreground">
-                      {describePressureWeek(selectedWeek)}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Pressure is based only on unfinished deadline count, never a hidden difficulty
-                      score.
-                    </p>
-                  </div>
-                  <a
-                    href={askJourneyHref(
-                      `Help me plan the week of ${selectedWeek.label}. My saved deadlines for this week are: ${
-                        selectedWeek.items
-                          .filter((item) => !item.completed)
-                          .map(
-                            (item) =>
-                              `${item.name} (${item.course?.name || "course"}), due ${format(new Date(item.due_at), "MMM d")}`,
-                          )
-                          .join("; ") || "none"
-                      }. Ask about my available time before suggesting a schedule.`,
-                    )}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-primary/50"
-                  >
-                    Plan this week <ChevronRight className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              )}
-            </section>
-
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.75fr)]">
-              <section className="rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)] sm:p-6">
-                <div className="mb-5 flex items-end justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-foreground">Timeline</h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Every confirmed deadline in chronological order.
-                    </p>
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {filteredItems.length} items
-                  </span>
-                </div>
-                <div className="max-h-[650px] space-y-3 overflow-y-auto pr-1">
-                  {filteredItems.length === 0 ? (
-                    <EmptyTimeline />
-                  ) : (
-                    filteredItems.map((item, index) => {
-                      const due = new Date(item.due_at);
-                      const previous = filteredItems[index - 1];
-                      const newMonth =
-                        !previous ||
-                        format(new Date(previous.due_at), "MMMM yyyy") !== format(due, "MMMM yyyy");
-                      return (
-                        <div key={item.id}>
-                          {newMonth && (
-                            <p className="pb-2 pt-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground first:pt-0">
-                              {format(due, "MMMM yyyy")}
-                            </p>
-                          )}
-                          <div
-                            className={`flex gap-3 rounded-2xl border border-border/50 bg-background/60 p-3.5 ${item.completed ? "opacity-55" : ""}`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleToggleAssignment(item)}
-                              aria-label={
-                                item.completed
-                                  ? `Mark ${item.name} incomplete`
-                                  : `Mark ${item.name} complete`
-                              }
-                              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-                            >
-                              {item.completed ? (
-                                <CheckCircle2 className="h-5 w-5 text-primary" />
-                              ) : (
-                                <Circle className="h-5 w-5" />
-                              )}
-                            </button>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p
-                                  className={`text-sm font-semibold text-foreground ${item.completed ? "line-through" : ""}`}
-                                >
-                                  {item.name}
-                                </p>
-                                <span className="rounded-full bg-[#F5C518] px-2 py-0.5 text-[10px] font-semibold text-[#1a1a1a]">
-                                  {itemTypeLabels[item.itemType]}
-                                </span>
-                              </div>
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {item.course?.name || "Unknown course"} ·{" "}
-                                {format(due, "EEE, MMM d")}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveAssignment(item)}
-                              aria-label={`Delete ${item.name}`}
-                              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </section>
-
-              <aside className="space-y-5">
-                <section className="rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)]">
-                  <div className="mb-2 flex items-center gap-2">
-                    <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
-                    <h2 className="font-semibold text-foreground">Semester end</h2>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Add your final day to see a countdown across UniMate.
-                  </p>
-                  {semesterEndDate && (
-                    <p className="mt-3 text-sm font-medium text-foreground">
-                      {formatSemesterEndDate(semesterEndDate)}
-                    </p>
-                  )}
-                  <form
-                    className="mt-4 space-y-2.5"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void updateSemesterEndDate(semesterEndInput);
-                    }}
-                  >
-                    <label htmlFor="semester-end-date" className="sr-only">
-                      Final day of semester
-                    </label>
-                    <input
-                      id="semester-end-date"
-                      type="date"
-                      value={semesterEndInput}
-                      min={format(new Date(), "yyyy-MM-dd")}
-                      onChange={(event) => setSemesterEndInput(event.target.value)}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="submit"
-                        disabled={!semesterEndInput || semesterDateSaving}
-                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-45"
-                      >
-                        {semesterDateSaving ? (
-                          <Loader2 className="h-4 w-4 animate-spin" aria-label="Saving" />
-                        ) : semesterEndDate ? (
-                          "Update date"
-                        ) : (
-                          "Save date"
-                        )}
-                      </button>
-                      {semesterEndDate && (
-                        <button
-                          type="button"
-                          disabled={semesterDateSaving}
-                          onClick={() => void updateSemesterEndDate(null)}
-                          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold text-foreground disabled:opacity-45"
+                    <div className="mb-4 flex items-end justify-between gap-3">
+                      <div>
+                        <h2
+                          id="this-week-heading"
+                          className="text-lg font-semibold text-foreground"
                         >
-                          Clear
-                        </button>
+                          Coming up this week
+                        </h2>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Everything due in the next 7 days.
+                        </p>
+                      </div>
+                      {dailyBrief.overdue.length > 0 && (
+                        <span className="rounded-full bg-orange-500/10 px-2.5 py-1 text-xs font-semibold text-orange-700 dark:text-orange-300">
+                          {dailyBrief.overdue.length} past due
+                        </span>
                       )}
                     </div>
-                  </form>
-                  {semesterDateMessage && (
-                    <p
-                      className="mt-3 text-xs text-muted-foreground"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      {semesterDateMessage}
+                    {thisWeekItems.length === 0 ? (
+                      <p className="rounded-2xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+                        Nothing due in the next 7 days.
+                        {dailyBrief.upcoming[0]
+                          ? ` Next up: ${dailyBrief.upcoming[0].name} on ${format(new Date(dailyBrief.upcoming[0].due_at), "MMM d")}.`
+                          : ""}
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {thisWeekItems.map((item) => (
+                          <li key={item.id}>
+                            <DeadlineRow
+                              item={item}
+                              onToggle={handleToggleAssignment}
+                              onRemove={handleRemoveAssignment}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+
+                <section className="rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)] sm:p-6">
+                  <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                      <h2 className="text-lg font-semibold text-foreground">Full semester</h2>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Every saved date in order. Breaks and no-class days are marked, not counted.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Filter className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                      <select
+                        value={courseFilter}
+                        onChange={(event) => setCourseFilter(event.target.value)}
+                        aria-label="Filter semester by course"
+                        className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                      >
+                        <option value="all">All courses</option>
+                        {courses.map((course) => (
+                          <option key={course.id} value={course.id}>
+                            {course.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={typeFilter}
+                        onChange={(event) =>
+                          setTypeFilter(event.target.value as AcademicItemType | "all")
+                        }
+                        aria-label="Filter semester by item type"
+                        className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
+                      >
+                        <option value="all">All item types</option>
+                        {Object.entries(itemTypeLabels).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {weeks.some((week) => week.pressure > 0) && (
+                    <div className="mb-5">
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">
+                        Busy weeks at a glance. Tap a week to plan it.
+                      </p>
+                      <div className="overflow-x-auto pb-2">
+                        <div className="grid min-w-max grid-flow-col auto-cols-[52px] gap-1.5">
+                          {weeks.map((week) => (
+                            <button
+                              key={week.id}
+                              type="button"
+                              onClick={() => setSelectedWeekId(week.id)}
+                              aria-label={`${week.label}: ${week.pressure} deadlines, ${pressureLabels[week.level]}`}
+                              aria-pressed={selectedWeek?.id === week.id}
+                              className={`min-h-16 rounded-xl border p-1.5 text-left transition hover:-translate-y-0.5 ${pressureStyles[week.level]} ${selectedWeek?.id === week.id ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
+                            >
+                              <span className="block text-[10px] font-medium opacity-70">
+                                {week.shortLabel}
+                              </span>
+                              <span className="mt-1.5 block text-lg font-bold">
+                                {week.pressure}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {selectedWeek && (
+                        <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                              {selectedWeek.label}
+                              {selectedWeek.id === currentWeekId ? " · this week" : ""}
+                            </p>
+                            <p className="mt-1 text-sm font-medium text-foreground">
+                              {describePressureWeek(selectedWeek)}
+                            </p>
+                          </div>
+                          <a
+                            href={askJourneyHref(
+                              `Help me plan the week of ${selectedWeek.label}. My saved deadlines for this week are: ${
+                                selectedWeek.items
+                                  .filter((item) => !item.completed && !isBreakItem(item))
+                                  .map(
+                                    (item) =>
+                                      `${item.name} (${item.course?.name || "course"}), due ${format(new Date(item.due_at), "MMM d")}`,
+                                  )
+                                  .join("; ") || "none"
+                              }. Ask about my available time before suggesting a schedule.`,
+                            )}
+                            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:border-primary/50"
+                          >
+                            Plan this week <ChevronRight className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
+                    {filteredItems.length === 0 ? (
+                      <EmptyTimeline />
+                    ) : (
+                      filteredItems.map((item, index) => {
+                        const due = new Date(item.due_at);
+                        const previous = filteredItems[index - 1];
+                        const newMonth =
+                          !previous ||
+                          format(new Date(previous.due_at), "MMMM yyyy") !==
+                            format(due, "MMMM yyyy");
+                        return (
+                          <div key={item.id}>
+                            {newMonth && (
+                              <p className="pb-1.5 pt-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground first:pt-0">
+                                {format(due, "MMMM yyyy")}
+                              </p>
+                            )}
+                            <DeadlineRow
+                              item={item}
+                              onToggle={handleToggleAssignment}
+                              onRemove={handleRemoveAssignment}
+                            />
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </section>
+              </div>
+
+              <aside className="space-y-5">
+                <section
+                  id="course-setup"
+                  tabIndex={-1}
+                  aria-labelledby="course-setup-heading"
+                  className="scroll-mt-24 rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)]"
+                >
+                  <h2 id="course-setup-heading" className="font-semibold text-foreground">
+                    Your classes
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    With a syllabus on file, UniMate can answer about grading, policies, and what
+                    each exam covers.
+                  </p>
+                  <div className="mt-4 space-y-2">
+                    {courses.length === 0 && (
+                      <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                        No classes yet. Upload a syllabus or add one below.
+                      </p>
+                    )}
+                    {courses.map((course) => {
+                      const openCount = pressureItems.filter(
+                        (item) =>
+                          item.course_id === course.id && !item.completed && !isBreakItem(item),
+                      ).length;
+                      const hasSyllabus = Boolean(course.syllabus_context?.trim());
+                      return (
+                        <div
+                          key={course.id}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-background px-3 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {course.name}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {openCount} open
+                              {" · "}
+                              {hasSyllabus ? (
+                                <span className="text-foreground">Syllabus on file</span>
+                              ) : (
+                                <Link
+                                  to="/planner"
+                                  className="font-semibold text-foreground underline underline-offset-2"
+                                >
+                                  Add syllabus
+                                </Link>
+                              )}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveCourse(course.id, course.name)}
+                            aria-label={`Delete ${course.name}`}
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <details className="group mt-4">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-foreground">
+                      <Plus className="h-4 w-4 text-primary" aria-hidden="true" /> Add a class
+                      without a syllabus
+                    </summary>
+                    <div className="mt-2 space-y-2">
+                      <input
+                        value={courseName}
+                        onChange={(event) => setCourseName(event.target.value)}
+                        placeholder="Course name"
+                        aria-label="Course name"
+                        className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+                      />
+                      <input
+                        value={courseCode}
+                        onChange={(event) => setCourseCode(event.target.value)}
+                        placeholder="Course code (optional)"
+                        aria-label="Course code"
+                        className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={addNewCourse}
+                        disabled={!courseName.trim() || addCourse.isPending}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold text-foreground disabled:opacity-45"
+                      >
+                        <Plus className="h-4 w-4" /> Add course
+                      </button>
+                    </div>
+                  </details>
+                  {formMessage && (
+                    <p className="mt-3 text-xs text-muted-foreground" role="status">
+                      {formMessage}
                     </p>
                   )}
                 </section>
@@ -925,102 +940,78 @@ function Dashboard() {
                   </div>
                 </section>
 
-                <section
-                  id="course-setup"
-                  tabIndex={-1}
-                  aria-labelledby="course-setup-heading"
-                  className="scroll-mt-24 rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)]"
-                >
-                  <h2 id="course-setup-heading" className="font-semibold text-foreground">
-                    Courses
-                  </h2>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Add a class, then{" "}
-                    <a
-                      href="#deadline-setup"
-                      className="font-medium text-foreground underline underline-offset-4"
-                    >
-                      add its first deadline
-                    </a>
-                    . No syllabus needed.
-                  </p>
-                  <div className="mt-4 space-y-2">
-                    <input
-                      value={courseName}
-                      onChange={(event) => setCourseName(event.target.value)}
-                      placeholder="Course name"
-                      aria-label="Course name"
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-                    />
-                    <input
-                      value={courseCode}
-                      onChange={(event) => setCourseCode(event.target.value)}
-                      placeholder="Course code (optional)"
-                      aria-label="Course code"
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
-                    />
-                    <button
-                      type="button"
-                      onClick={addNewCourse}
-                      disabled={!courseName.trim() || addCourse.isPending}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold text-foreground disabled:opacity-45"
-                    >
-                      <Plus className="h-4 w-4" /> Add course
-                    </button>
+                <section className="rounded-3xl border border-border/60 bg-card/80 p-5 shadow-[var(--shadow-card)]">
+                  <div className="mb-2 flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <h2 className="font-semibold text-foreground">Last day of the semester</h2>
                   </div>
-                  {formMessage && (
-                    <p className="mt-3 text-xs text-muted-foreground" role="status">
-                      {formMessage}
+                  {semesterEndDate ? (
+                    <p className="text-sm font-medium text-foreground">
+                      {formatSemesterEndDate(semesterEndDate)}
+                    </p>
+                  ) : (
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      Add it to see a countdown across UniMate.
                     </p>
                   )}
-                  <div className="mt-4 space-y-2">
-                    {courses.length === 0 && (
-                      <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-                        No courses yet. Add one here or upload a syllabus.
-                      </p>
-                    )}
-                    {courses.map((course) => (
-                      <div
-                        key={course.id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-[#F5C518]/50 bg-[#F5C518] px-3 py-2.5"
+                  <form
+                    className="mt-3 space-y-2.5"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void updateSemesterEndDate(semesterEndInput);
+                    }}
+                  >
+                    <label htmlFor="semester-end-date" className="sr-only">
+                      Final day of semester
+                    </label>
+                    <input
+                      id="semester-end-date"
+                      type="date"
+                      value={semesterEndInput}
+                      min={format(new Date(), "yyyy-MM-dd")}
+                      onChange={(event) => setSemesterEndInput(event.target.value)}
+                      className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={!semesterEndInput || semesterDateSaving}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-45"
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-[#1a1a1a]">
-                            {course.name}
-                          </p>
-                          {course.course_code && (
-                            <p className="text-[10px] text-[#1a1a1a]/70">{course.course_code}</p>
-                          )}
-                        </div>
+                        {semesterDateSaving ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-label="Saving" />
+                        ) : semesterEndDate ? (
+                          "Update date"
+                        ) : (
+                          "Save date"
+                        )}
+                      </button>
+                      {semesterEndDate && (
                         <button
                           type="button"
-                          onClick={() => handleRemoveCourse(course.id, course.name)}
-                          aria-label={`Delete ${course.name}`}
-                          className="grid h-11 w-11 place-items-center rounded-full text-[#1a1a1a]/65 hover:bg-destructive/10 hover:text-destructive"
+                          disabled={semesterDateSaving}
+                          onClick={() => void updateSemesterEndDate(null)}
+                          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold text-foreground disabled:opacity-45"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          Clear
                         </button>
-                      </div>
-                    ))}
-                  </div>
+                      )}
+                    </div>
+                  </form>
+                  {semesterDateMessage && (
+                    <p
+                      className="mt-3 text-xs text-muted-foreground"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {semesterDateMessage}
+                    </p>
+                  )}
                 </section>
 
-                <section className="rounded-3xl border border-[#F5C518]/35 bg-[#F5C518]/10 p-5">
-                  <div className="flex items-center gap-2 text-foreground">
-                    <Sparkles className="h-4 w-4 text-primary" />
-                    <p className="text-sm font-semibold">Need a plan?</p>
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                    Ask UniMate about a crowded week, then continue the same conversation in the
-                    Browser Companion.
-                  </p>
-                  <Link
-                    to="/ask"
-                    className="mt-3 inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-xs font-semibold text-foreground underline underline-offset-4"
-                  >
-                    Open Ask UniMate <ChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </section>
+                <div className="flex justify-center">
+                  <ExperienceSwitch />
+                </div>
               </aside>
             </div>
           </div>
@@ -1030,25 +1021,73 @@ function Dashboard() {
   );
 }
 
-function SummaryCard({
-  icon,
-  label,
-  value,
-  detail,
+function dueInLabel(dueAt: string): string {
+  const days = differenceInCalendarDays(new Date(dueAt), new Date());
+  if (days <= 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  return `Due in ${days} days`;
+}
+
+function DeadlineRow({
+  item,
+  onToggle,
+  onRemove,
 }: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  detail: string;
+  item: PressureItem;
+  onToggle: (item: PressureItem) => void;
+  onRemove: (item: PressureItem) => void;
 }) {
-  return (
-    <div className="rounded-2xl border border-border/60 bg-card/80 p-4 shadow-[var(--shadow-card)]">
-      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        {icon}
-        {label}
+  const due = new Date(item.due_at);
+  if (isBreakItem(item)) {
+    return (
+      <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border/70 px-3.5 py-2.5 text-muted-foreground">
+        <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <p className="min-w-0 flex-1 truncate text-sm">{item.name}</p>
+        <span className="shrink-0 text-xs">{format(due, "EEE, MMM d")}</span>
       </div>
-      <p className="mt-3 text-xl font-bold text-foreground">{value}</p>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{detail}</p>
+    );
+  }
+  const overdue = !item.completed && isBefore(due, startOfDay(new Date()));
+  return (
+    <div
+      className={`flex items-center gap-2 rounded-2xl border border-border/50 bg-background/60 p-2 pr-1 ${item.completed ? "opacity-55" : ""}`}
+    >
+      <button
+        type="button"
+        onClick={() => onToggle(item)}
+        aria-label={item.completed ? `Mark ${item.name} incomplete` : `Mark ${item.name} complete`}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+      >
+        {item.completed ? (
+          <CheckCircle2 className="h-5 w-5 text-primary" />
+        ) : (
+          <Circle className="h-5 w-5" />
+        )}
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p
+            className={`text-sm font-semibold text-foreground ${item.completed ? "line-through" : ""}`}
+          >
+            {item.name}
+          </p>
+          <span className="rounded-full bg-[#F5C518] px-2 py-0.5 text-[10px] font-semibold text-[#1a1a1a]">
+            {itemTypeLabels[item.itemType]}
+          </span>
+        </div>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {item.course?.name || "Unknown course"} · {format(due, "EEE, MMM d")}
+          {overdue ? " · Past due" : ""}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onRemove(item)}
+        aria-label={`Delete ${item.name}`}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
     </div>
   );
 }

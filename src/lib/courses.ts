@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { useAuth } from "./auth-context";
+import { compactSyllabusText } from "./coursework-grounding";
 
 export interface Course {
   id: string;
@@ -10,6 +11,8 @@ export interface Course {
   score: number | null;
   grade: string | null;
   created_at: string;
+  /** Uploaded syllabus text Ask UniMate reads. Missing before the migration. */
+  syllabus_context?: string | null;
 }
 
 export interface Assignment {
@@ -88,6 +91,32 @@ export function useRemoveCourse() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["courses", user?.id] });
       queryClient.invalidateQueries({ queryKey: ["assignments", user?.id] });
+    },
+  });
+}
+
+/**
+ * Keeps the uploaded syllabus with its course so Ask UniMate can use policies,
+ * grading, and the schedule. Best effort: a database without the
+ * syllabus_context column (or a network blip) must never block saving dates.
+ */
+export function useSaveCourseSyllabus() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { courseId: string; syllabusText: string }): Promise<boolean> => {
+      if (!user) return false;
+      const syllabus = compactSyllabusText(input.syllabusText);
+      if (!syllabus) return false;
+      const { error } = await requireSupabase()
+        .from("courses")
+        .update({ syllabus_context: syllabus })
+        .eq("id", input.courseId)
+        .eq("user_id", user.id);
+      return !error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["courses", user?.id] });
     },
   });
 }

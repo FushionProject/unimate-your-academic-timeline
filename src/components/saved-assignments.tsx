@@ -15,6 +15,8 @@ export function SavedAssignments() {
   });
   if (!userId) return null;
   const active = query.data?.items.filter((item) => item.status === "active") || [];
+  // Nothing saved yet: stay out of the way instead of explaining an empty box.
+  if (query.isSuccess && !active.length && !query.data?.hasMore) return null;
   return (
     <section
       aria-labelledby="saved-assignments-title"
