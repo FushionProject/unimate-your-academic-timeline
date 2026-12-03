@@ -1,5 +1,85 @@
 # UniMate AI Usage Limits
 
+## 2,000-reply evaluation — December 3, 2026
+
+**Decision: retain 2,000 replies as a candidate allowance, not a sellable promise.**
+The proposed shared allowance includes at most 1,000 screenshot replies. It does
+not add 2,000 text replies on top of 1,000 screenshots. This evaluation retains
+10 syllabus imports from the proposed plan, rather than silently doubling those.
+It changes no product limits, checkout prices, deployed model, or public access.
+
+Run `node scripts/evaluate-ai-plan-cost.mjs` for the reproducible JSON report.
+Its assumptions and source URLs live in `scripts/fixtures/ai-plan-cost-assumptions.json`.
+Run `node browser-companion/tests/ai-plan-cost.test.mjs` for offline checks of the
+shared-pool arithmetic, all-text maximum, imports and an independent expected total.
+The evaluator has no network or credential access.
+
+At the reviewed current default model (`gpt-5.4-mini`), full-use scenarios are:
+
+| Assumed request pattern | AI including 20% contingency | Left at $12.99 after AI/payment fees | Left at $19.99 after AI/payment fees |
+| --- | ---: | ---: | ---: |
+| Compact | $6.61 | $5.62 | $12.36 |
+| Longer explanations | $15.51 | -$3.28 | $3.46 |
+| Heavy context and long answers | $26.45 | -$14.22 | -$7.48 |
+
+These are scenarios, not measured bills, average students, expected outcomes or
+hard upper bounds. For each case the evaluator considers all 2,000 replies as
+text and the 1,000-text/1,000-screenshot mix, and uses the more expensive allowed
+mix. Input tokens include the whole prompt/history and image; output is total
+billed output. No cache-read savings are assumed. Scenario input/output pairs:
+
+| Scenario | Text | Screenshot | Syllabus |
+| --- | --- | --- | --- |
+| Compact | 1,200 / 250 | 2,500 / 320 | 10,000 / 2,000 |
+| Longer explanations | 3,500 / 600 | 5,000 / 800 | 15,000 / 3,000 |
+| Heavy context and long answers | 8,000 / 1,024 | 10,000 / 800 | 20,000 / 4,000 |
+
+The 20% contingency is a planning assumption, not a measured failure rate or
+protection against every failure pattern. Search, related concepts, larger
+study-map requests, other operating costs and free-user costs are excluded.
+The remainder is **not net profit**. The existing character limits permit costs
+outside these cases. Payment assumptions are standard US domestic card charges
+(2.9% + $0.30) and pay-as-you-go Billing (0.7%), not confirmed account terms.
+
+### Candidate cost reduction; no model switch made
+
+The current official GPT-5.6 Luna page lists $0.20/million input tokens and
+$1.20/million output tokens, compared with mini's $0.75/$4.50. Luna access and
+tutoring quality have not been verified for UniMate. The older 5.4 nano model is
+marked deprecated and is not the candidate used here.
+
+Using Luna for both chat and screenshots, keeping mini for syllabus extraction,
+and holding the same assumed billable token counts gives $2.13 / $4.86 / $8.42
+for the three scenarios including contingency. The comparison conservatively
+charges all Luna input at 1.25 times its uncached rate to allow for documented
+cache-write pricing. It assumes inputs below the 272K threshold. Different image
+sizing, reasoning behavior, retries or routing would change these results.
+Routing only text to Luna still costs $4.90 / $11.03 / $17.59: screenshot costs
+matter too. These savings are hypothetical, not implemented or measured.
+
+Before choosing this model, evaluate real answer usefulness, arithmetic, source
+grounding, legibility of dense screenshots, explicit image-detail behavior and
+explicit reasoning/output limits. The current provider helper only selects
+`reasoning_effort: none` automatically for mini; simply changing an environment
+variable is not a validated migration. Do not discard useful context just to hit
+a financial target. The per-request token budget and large-tool treatment must
+be defined before promising a complete monthly allowance.
+
+### Pricing gate
+
+For an illustrative 50% remainder after AI and payment fees, the maximum AI cost
+is $5.73 at $12.99 or $8.98 at $19.99. Other variable expenses lower those budgets;
+these are not required profit margins. A modest $1 per-member operating reserve
+would lower them to $4.73 and $7.98. It is a placeholder, not measured overhead.
+
+Next evidence needed: a bounded comparison on fictional assignments with the
+existing tutor and the cheaper candidate, actual input/output/cache/reasoning
+usage, quality review, all extra calls counted, and provider-bill reconciliation.
+Obtain a specific paid-test budget before running it. A short test is a first
+measurement, not proof of a month of renewals or a hard worst-case cost bound.
+Both proposed prices and allowances remain provisional; no paid AI calls were
+made during this offline evaluation.
+
 ## Affordability audit — December 2, 2026
 
 The configured price and allowances below have **not** been proven profitable.

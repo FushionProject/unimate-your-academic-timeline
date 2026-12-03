@@ -1,0 +1,60 @@
+{
+  "asOf": "2026-12-03",
+  "evidence": "Illustrative token assumptions, not measured UniMate usage or a worst-case bound",
+  "plan": { "totalReplies": 2000, "maximumScreenshotReplies": 1000, "syllabusImports": 10 },
+  "pricesUsd": [12.99, 19.99],
+  "paymentPercent": 0.029,
+  "billingPercent": 0.007,
+  "paymentFixedUsd": 0.3,
+  "contingencyFraction": 0.2,
+  "models": {
+    "gpt-5.4-mini": {
+      "inputPerMillionUsd": 0.75,
+      "outputPerMillionUsd": 4.5,
+      "inputChargeMultiplier": 1
+    },
+    "gpt-5.6-luna": {
+      "inputPerMillionUsd": 0.2,
+      "outputPerMillionUsd": 1.2,
+      "inputChargeMultiplier": 1.25
+    }
+  },
+  "scenarios": [
+    {
+      "name": "Compact",
+      "text": [1200, 250],
+      "screenshot": [2500, 320],
+      "syllabus": [10000, 2000]
+    },
+    {
+      "name": "Longer explanations",
+      "text": [3500, 600],
+      "screenshot": [5000, 800],
+      "syllabus": [15000, 3000]
+    },
+    {
+      "name": "Heavy context and long answers",
+      "text": [8000, 1024],
+      "screenshot": [10000, 800],
+      "syllabus": [20000, 4000]
+    }
+  ],
+  "sources": {
+    "mini": "https://developers.openai.com/api/docs/models/gpt-5.4-mini",
+    "luna": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+    "payments": "https://stripe.com/us/pricing",
+    "billing": "https://stripe.com/billing/pricing"
+  },
+  "notes": [
+    "Token pairs are assumed [total input, total output] per provider call; screenshot input already includes image tokens. No cache-read discount is assumed.",
+    "Each reply assumes one provider call. The 20% contingency is illustrative, not measured retry overhead or a guarantee against worst-case failures.",
+    "Ten imports is retained from the proposed plan; doubling chat does not silently double imports. Each modeled import is one date-extraction call; extra resource extraction must be accounted for separately.",
+    "Luna is an unevaluated candidate, not the deployed tutor. Its full input is charged at 1.25 times the uncached rate here to conservatively allow for documented cache-write pricing. Inputs stay below its 272K long-context threshold.",
+    "Equal billable input tokens across models is a comparison assumption. Model-specific image sizing must be measured with explicit detail settings. Reasoning must be explicitly bounded; no invisible reasoning savings are assumed.",
+    "No learned routing percentage is assumed. The mixed option sends all text to Luna and screenshots/imports to mini; it is not implemented.",
+    "No paid request, credential read, deployment, billing or allowance change is performed by the evaluator.",
+    "Search, optional related concepts, bulk study-map work, free-user costs, storage, hosting, refunds, taxes, support and acquisition are excluded. Remainder is not net profit.",
+    "Current large-tool routes and character-based input limits can exceed these scenarios. These are neither a maximum cost bound nor evidence that all valid use is affordable.",
+    "Payments assume US domestic cards and standard pay-as-you-go Billing; actual account terms were not checked. Model rates can change."
+  ]
+}
