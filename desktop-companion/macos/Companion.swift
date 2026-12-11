@@ -11,6 +11,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
         defer: false
     )
     private let capture = NSButton(title: "Capture area", target: nil, action: nil)
+    private let screenSettings = NSButton(title: "Open Screen Recording Settings", target: nil, action: nil)
     private let status = NSTextField(wrappingLabelWithString: "Ready · preview stays on this Mac")
     private let preview = NSImageView()
     private let previewActions = NSStackView()
@@ -88,6 +89,11 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
         capture.action = #selector(selectArea)
         capture.bezelStyle = .rounded
 
+        screenSettings.target = self
+        screenSettings.action = #selector(openScreenRecordingSettings)
+        screenSettings.bezelStyle = .rounded
+        screenSettings.isHidden = true
+
         preview.imageScaling = .scaleProportionallyUpOrDown
         preview.translatesAutoresizingMaskIntoConstraints = false
         preview.wantsLayer = true
@@ -105,7 +111,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         previewActions.isHidden = true
 
-        let stack = NSStackView(views: [heading, help, capture, preview, previewActions, status])
+        let stack = NSStackView(views: [heading, help, capture, screenSettings, preview, previewActions, status])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 9
@@ -144,7 +150,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !capturing else { return }
         guard CGPreflightScreenCaptureAccess() else {
             _ = CGRequestScreenCaptureAccess()
-            status.stringValue = "Allow screen access in Privacy & Security, then reopen UniMate."
+            screenSettings.isHidden = false
+            status.stringValue = "UniMate needs Screen Recording access. Enable it in Privacy & Security, then quit and reopen."
             return
         }
         guard let screen = panel.screen,
@@ -165,6 +172,15 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
         capture.keyEquivalent = "\u{1b}"
         panel.level = .modalPanel
         picker.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func openScreenRecordingSettings() {
+        let settingsURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        guard let url = URL(string: settingsURL) else {
+            status.stringValue = "Open System Settings → Privacy & Security → Screen Recording."
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 
     private func finishSelection(_ area: CGRect?, displayID: CGDirectDisplayID, displaySize: CGSize) {
