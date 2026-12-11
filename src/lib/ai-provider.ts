@@ -1,6 +1,6 @@
 /** Server-only provider settings. Never import this module into a browser bundle. */
 export const AI_COMPLETIONS_URL = "https://api.openai.com/v1/chat/completions";
-export const DEFAULT_AI_MODEL = "gpt-5.4-mini";
+export const DEFAULT_AI_MODEL = "gpt-6-luna";
 
 export type AiProviderErrorCode =
   | "AI_BILLING_UNAVAILABLE"
@@ -177,9 +177,11 @@ export function aiCompletionBody(
     model,
     messages,
     max_completion_tokens: Math.max(1, Math.min(4000, Math.floor(maxTokens))),
-    // Default mini supports no-reasoning mode: predictable latency and no hidden
-    // reasoning consuming a small answer budget. Other overrides need an eval.
-    ...(model === DEFAULT_AI_MODEL || model.startsWith(`${DEFAULT_AI_MODEL}-`)
+    // Luna's Chat Completions endpoint requires none for tool calling, and it
+    // keeps output budgets predictable. Preserve the same behavior for mini.
+    ...([DEFAULT_AI_MODEL, "gpt-5.4-mini"].some(
+      (supported) => model === supported || model.startsWith(`${supported}-`),
+    )
       ? { reasoning_effort: "none" }
       : {}),
     store: false,

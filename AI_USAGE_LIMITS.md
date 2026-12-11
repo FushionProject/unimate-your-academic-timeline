@@ -1,5 +1,14 @@
 # UniMate AI Usage Limits
 
+## Backend model switch — December 10, 2026
+
+The server's default text and screenshot model is now `gpt-6-luna`. Provider
+requests set `reasoning_effort: none` for Luna and preserve it for GPT-5.4 mini
+if that model is explicitly selected. `OPENAI_TEXT_MODEL` and
+`OPENAI_VISION_MODEL` overrides still take precedence; verify hosted Preview
+values before treating a deployment as switched. This does not change the
+$9.99 configured price or existing request allowances.
+
 ## 2,000-reply evaluation — December 3, 2026
 
 **Decision: retain 2,000 replies as a candidate allowance, not a sellable promise.**
@@ -14,7 +23,8 @@ Run `node browser-companion/tests/ai-plan-cost.test.mjs` for offline checks of t
 shared-pool arithmetic, all-text maximum, imports and an independent expected total.
 The evaluator has no network or credential access.
 
-At the reviewed current default model (`gpt-5.4-mini`), full-use scenarios are:
+The original GPT-5.4 mini comparison, before the Luna switch, estimated these
+full-use scenarios:
 
 | Assumed request pattern | AI including 20% contingency | Left at $12.99 after AI/payment fees | Left at $19.99 after AI/payment fees |
 | --- | ---: | ---: | ---: |
@@ -41,7 +51,7 @@ The remainder is **not net profit**. The existing character limits permit costs
 outside these cases. Payment assumptions are standard US domestic card charges
 (2.9% + $0.30) and pay-as-you-go Billing (0.7%), not confirmed account terms.
 
-### Candidate cost reduction; no model switch made
+### GPT-5.6 Luna historical comparison — December 3
 
 The current official GPT-5.6 Luna page lists $0.20/million input tokens and
 $1.20/million output tokens, compared with mini's $0.75/$4.50. Luna access and
@@ -59,11 +69,11 @@ matter too. These savings are hypothetical, not implemented or measured.
 
 Before choosing this model, evaluate real answer usefulness, arithmetic, source
 grounding, legibility of dense screenshots, explicit image-detail behavior and
-explicit reasoning/output limits. The current provider helper only selects
-`reasoning_effort: none` automatically for mini; simply changing an environment
-variable is not a validated migration. Do not discard useful context just to hit
-a financial target. The per-request token budget and large-tool treatment must
-be defined before promising a complete monthly allowance.
+explicit reasoning/output limits. At the time of this comparison, the provider
+helper selected `reasoning_effort: none` only for mini. The December 10 switch
+sets it for Luna as well. Do not discard useful context just to hit a financial
+target. The per-request token budget and large-tool treatment must be defined
+before promising a complete monthly allowance.
 
 ### Pricing gate
 
@@ -109,8 +119,9 @@ Cost findings:
 
 - The existing durable ledger estimates tokens from character counts; it does not
   establish provider-billed usage or enforce a per-account dollar ceiling.
-- Both text and vision default to `gpt-5.4-mini`; deployment overrides must still
-  be verified before a paid test. No hosted configuration was read in this audit.
+- In the December 2 audit, both text and vision defaulted to `gpt-5.4-mini`; the
+  December 10 backend change makes Luna the local default. Deployment overrides
+  must still be checked before calling a hosted preview switched.
 - Ask may call SerpAPI for search and may make a second AI call for related
   concepts when enabled. Include both in economics; search fees are not OpenAI tokens.
 - The shared text allowance includes study-map generation, which has a larger
@@ -189,7 +200,7 @@ The existing Companion entitlement gate still requires Pro. Free Companion setti
 - `AI_PROVIDER_CIRCUIT_BREAKER_ENABLED`: automatic shared breaker, default on.
 - `AI_PROVIDER_ERROR_THRESHOLD`: consecutive failures before opening, default `5`.
 - `AI_PROVIDER_COOLDOWN_SECONDS`: open interval, default `60`.
-- `OPENAI_TEXT_MODEL`, `OPENAI_VISION_MODEL`: evaluated model switches, default `gpt-5.4-mini`.
+- `OPENAI_TEXT_MODEL`, `OPENAI_VISION_MODEL`: evaluated model switches, default `gpt-6-luna`.
 - `AI_QUOTA_OVERRIDE_USER_IDS`: comma-separated Supabase Auth UUIDs. Never emails.
 - `AI_USAGE_ADMIN_USER_IDS`: UUID allowlist for `/api/admin/ai-usage`.
 - `AI_USAGE_HASH_SECRET`: long server-only random value used to HMAC account identifiers in the admin response.

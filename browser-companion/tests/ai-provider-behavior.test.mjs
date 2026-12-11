@@ -198,6 +198,7 @@ function serverHelpers(names, globals = {}) {
 
 // Exercise the production request body for both text and image messages.
 assert.equal(AI_COMPLETIONS_URL, "https://api.openai.com/v1/chat/completions");
+assert.equal(DEFAULT_AI_MODEL, "gpt-6-luna");
 const textMessages = [{ role: "user", content: "Explain inertia" }];
 const visionMessages = [
   {
@@ -226,6 +227,10 @@ assert.equal(aiCompletionBody("text", [], 99_999, {}).max_completion_tokens, 400
 assert.equal(aiCompletionBody("text", [], 15.9, {}).max_completion_tokens, 15);
 assert.equal(aiModel("text", { OPENAI_TEXT_MODEL: "  custom-model  " }), "custom-model");
 assert.equal(aiModel("vision", { OPENAI_VISION_MODEL: "invalid/model" }), DEFAULT_AI_MODEL);
+assert.equal(
+  aiCompletionBody("text", [], 100, { OPENAI_TEXT_MODEL: "gpt-5.4-mini" }).reasoning_effort,
+  "none",
+);
 assert.equal(
   "reasoning_effort" in aiCompletionBody("text", [], 100, { OPENAI_TEXT_MODEL: "custom-model" }),
   false,
