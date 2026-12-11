@@ -52,6 +52,8 @@ type ConversationMessage = {
   content: string;
 };
 
+type AskAccess = { expectedUserId: string; signal?: AbortSignal };
+
 export async function askUniMate(
   data: {
     question: string;
@@ -63,7 +65,7 @@ export async function askUniMate(
     timezone?: string;
     workspaceId?: string;
   },
-  access: { expectedUserId: string; signal?: AbortSignal },
+  access: AskAccess,
 ) {
   const {
     question,
@@ -114,4 +116,45 @@ export async function askUniMate(
   }
 
   return responseSchema.parse(await response.json());
+}
+
+export async function askUniMateAboutScreenshot(
+  data: {
+    imageBase64: string;
+    question: string;
+    chatHistory: ConversationMessage[];
+    workspaceId?: string;
+    conversationId: string;
+  },
+  access: AskAccess,
+): Promise<z.infer<typeof responseSchema>> {
+  const authHeaders = await getAuthHeaders({
+    expectedUserId: access?.expectedUserId,
+    signal: access?.signal,
+  });
+  access.signal?.throwIfAborted();
+  const response = await fetch("/api/analyze-screenshot", {
+    method: "POST",
+    signal: access.signal,
+    headers: {
+      "Content-Type": "application/json",
+      "X-UniMate-Request-Id": crypto.randomUUID(),
+      ...authHeaders,
+    },
+    body: JSON.stringify(data),
+  });
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const parsed = errorSchema.safeParse(result);
+    throw new UniMateApiError(
+      parsed.success ? parsed.data.error : "UniMate couldn't analyze that screenshot.",
+      response.status,
+      parsed.success ? parsed.data.code : undefined,
+      parsed.success ? parsed.data.phase : undefined,
+      parsed.success ? parsed.data.retryable : undefined,
+    );
+  }
+  const parsed = z.object({ answer: z.string().trim().min(1) }).safeParse(result);
+  if (!parsed.success) throw new Error("UniMate did not return a complete answer. Try again.");
+  return { answer: parsed.data.answer, webResults: [] };
 }

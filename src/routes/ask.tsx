@@ -17,8 +17,10 @@ import {
   ListChecks,
   GraduationCap,
   ArrowUpRight,
+  Paperclip,
+  X,
 } from "lucide-react";
-import { askUniMate, UniMateApiError } from "../functions/ask-unimate";
+import { askUniMate, askUniMateAboutScreenshot, UniMateApiError } from "../functions/ask-unimate";
 import { AuthSessionChangedError } from "../lib/auth-fetch";
 import ReactMarkdown from "react-markdown";
 import { LogoMark } from "../components/logo-mark";
@@ -31,6 +33,7 @@ import { getCompanionAccessState } from "../lib/companion-store";
 import { AssignmentWorkspace } from "../components/assignment-workspace";
 import { StudyResourceSave } from "../components/study-resources";
 import { listStudyWorkspace, type StudyItem } from "../lib/study-workspace";
+import { prepareScreenshot } from "../lib/screenshot-attachment";
 import {
   createCompanionConversation,
   deleteCompanionConversation,
@@ -398,6 +401,7 @@ function Ask({
     question: string;
     mode: "normal" | "simpler" | "deeper";
     replyId?: string;
+    hasScreenshot?: boolean;
     retryable: boolean;
   } | null>(null);
   const [usage, setUsage] = useState<{ used: number; limit: number; period: string } | null>(null);
@@ -408,6 +412,15 @@ function Ask({
   const [conversationNotice, setConversationNotice] = useState("");
   const [conversations, setConversations] = useState<CompanionConversation[]>([]);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [attachment, setAttachment] = useState<{ conversationId: string; dataUrl: string } | null>(
+    null,
+  );
+  const [preparingScreenshot, setPreparingScreenshot] = useState(false);
+  const [screenshotNotice, setScreenshotNotice] = useState("");
+  const screenshot =
+    attachment && attachment.conversationId === selectedConversationId
+      ? attachment.dataUrl
+      : undefined;
   const [activeBrowserConversationId, setActiveBrowserConversationId] = useState<string | null>(
     null,
   );
@@ -424,6 +437,8 @@ function Ask({
   } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const questionInputRef = useRef<HTMLTextAreaElement>(null);
+  const screenshotInputRef = useRef<HTMLInputElement>(null);
+  const screenshotPreparationRef = useRef<AbortController | null>(null);
   const historyRequestRef = useRef(0);
   const handledNewChatRef = useRef(false);
   const activeUserIdRef = useRef<string | null>(null);
@@ -676,6 +691,16 @@ function Ask({
     if (selectedConversationId) void refreshSharedHistory();
   }, [selectedConversationId, refreshSharedHistory]);
 
+  useEffect(() => {
+    setAttachment(null);
+    setPreparingScreenshot(false);
+    setScreenshotNotice("");
+    return () => {
+      screenshotPreparationRef.current?.abort();
+      screenshotPreparationRef.current = null;
+    };
+  }, [selectedConversationId, userId]);
+
   const handleCreateConversation = async () => {
     if (!userId || conversationBusy || loading) return;
     if (
@@ -839,17 +864,53 @@ function Ask({
     }));
   };
 
+  const attachScreenshot = async (file: File) => {
+    if (!userId || !selectedConversationId || historyLoading || sendingRef.current) return;
+    const conversationId = selectedConversationId;
+    screenshotPreparationRef.current?.abort();
+    const controller = new AbortController();
+    screenshotPreparationRef.current = controller;
+    setPreparingScreenshot(true);
+    setScreenshotNotice("");
+    try {
+      const dataUrl = await prepareScreenshot(file, controller.signal);
+      if (
+        controller.signal.aborted ||
+        activeUserIdRef.current !== userId ||
+        selectedConversationIdRef.current !== conversationId
+      ) {
+        return;
+      }
+      setAttachment({ conversationId, dataUrl });
+      setSendError(null);
+      questionInputRef.current?.focus();
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setScreenshotNotice(
+          error instanceof Error ? error.message : "That screenshot could not be attached.",
+        );
+      }
+    } finally {
+      if (screenshotPreparationRef.current === controller) {
+        screenshotPreparationRef.current = null;
+        setPreparingScreenshot(false);
+      }
+    }
+  };
+
   const handleSend = async (
     overrideQuestion?: string,
     mode: "normal" | "simpler" | "deeper" = "normal",
     savedWorkspaceId?: string,
     replyId?: string,
+    imageBase64?: string,
   ) => {
     const questionToSend = (overrideQuestion || question).trim();
     if (
       !questionToSend ||
       !userId ||
       sendingRef.current ||
+      screenshotPreparationRef.current ||
       historyLoading ||
       resourceLoading ||
       Boolean(resourceError) ||
@@ -891,18 +952,32 @@ function Ask({
     setSendError(null);
 
     try {
-      const result = await askUniMate(
-        {
-          question: questionToSend,
-          conversationHistory,
-          mode,
-          selectedCourseId: selectedCourse?.id,
-          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          workspaceId: savedWorkspaceId || savedResource?.id || assignmentContext?.id,
-        },
-        { expectedUserId: requestUserId, signal: requestController.signal },
-      );
+      const access = { expectedUserId: requestUserId, signal: requestController.signal };
+      const workspaceId = savedWorkspaceId || savedResource?.id || assignmentContext?.id;
+      const result = imageBase64
+        ? await askUniMateAboutScreenshot(
+            {
+              imageBase64,
+              question: questionToSend,
+              chatHistory: conversationHistory,
+              workspaceId,
+              conversationId: requestConversationId,
+            },
+            access,
+          )
+        : await askUniMate(
+            {
+              question: questionToSend,
+              conversationHistory,
+              mode,
+              selectedCourseId: selectedCourse?.id,
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              workspaceId,
+            },
+            access,
+          );
       if (!isCurrentRequest()) return;
+      if (imageBase64) setAttachment(null);
       if (result.usage) setUsage(result.usage);
       const aiMessage: Message = {
         id: `local-ai-${crypto.randomUUID()}`,
@@ -958,6 +1033,7 @@ function Ask({
         question: questionToSend,
         mode,
         replyId,
+        hasScreenshot: Boolean(imageBase64),
         retryable:
           !(error instanceof AuthSessionChangedError) &&
           (!(error instanceof UniMateApiError) || error.retryable),
@@ -1548,7 +1624,7 @@ function Ask({
                 className="mx-auto mb-3 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-3 text-sm"
               >
                 <p>{sendError.message}</p>
-                {sendError.retryable ? (
+                {sendError.retryable && (!sendError.hasScreenshot || screenshot) ? (
                   <button
                     type="button"
                     disabled={loading}
@@ -1558,6 +1634,7 @@ function Ask({
                         sendError.mode,
                         undefined,
                         sendError.replyId,
+                        sendError.hasScreenshot ? screenshot : undefined,
                       )
                     }
                     className="shrink-0 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold"
@@ -1580,10 +1657,35 @@ function Ask({
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                void handleSend();
+                void handleSend(undefined, "normal", undefined, undefined, screenshot);
               }}
               className="mx-auto max-w-3xl rounded-2xl border border-border bg-background p-2 shadow-sm focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10"
             >
+              {screenshot && (
+                <div className="mx-2 mb-2 flex items-start gap-3 rounded-xl border border-border p-2">
+                  <img
+                    src={screenshot}
+                    alt="Screenshot attached to your draft"
+                    className="max-h-36 max-w-[60%] rounded-lg object-contain"
+                  />
+                  <p className="flex-1 py-1 text-xs leading-5 text-muted-foreground">
+                    Send shares this image with UniMate and its AI provider.
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Remove screenshot"
+                    disabled={loading || preparingScreenshot}
+                    onClick={() => {
+                      setAttachment(null);
+                      setScreenshotNotice("");
+                      setSendError(null);
+                    }}
+                    className="rounded-lg p-1.5 hover:bg-secondary disabled:opacity-40"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
               <label htmlFor="ask-question" className="sr-only">
                 Message Ask UniMate
               </label>
@@ -1594,13 +1696,26 @@ function Ask({
                 maxLength={4000}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
+                onPaste={(event) => {
+                  const file = Array.from(event.clipboardData.files).find((item) =>
+                    item.type.startsWith("image/"),
+                  );
+                  if (!file) return;
+                  event.preventDefault();
+                  void attachScreenshot(file);
+                }}
                 placeholder="What are we working through today?"
                 aria-label="Ask UniMate a question"
                 aria-describedby="ask-composer-help"
                 disabled={!selectedConversationId || historyLoading}
                 className="block max-h-64 min-h-20 w-full resize-y rounded-xl bg-transparent px-3 py-2 text-sm leading-6 text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  if (
+                    !screenshot &&
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
                     e.preventDefault();
                     void handleSend();
                   }
@@ -1610,10 +1725,35 @@ function Ask({
                 <p id="ask-composer-help" className="text-[11px] text-muted-foreground">
                   {assignmentDirty
                     ? "Finish saving or reload your assignment above before sending."
-                    : "Shift + Enter for a new line"}
+                    : screenshot
+                      ? "Review the screenshot, then choose Send."
+                      : "Paste or attach a screenshot to ask about it."}
                   {question.length > 3500 ? ` · ${4000 - question.length} characters left` : ""}
                 </p>
                 <div className="flex items-center gap-2">
+                  <input
+                    ref={screenshotInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    hidden
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) void attachScreenshot(file);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => screenshotInputRef.current?.click()}
+                    disabled={
+                      !selectedConversationId || historyLoading || loading || preparingScreenshot
+                    }
+                    aria-label="Attach screenshot"
+                    title="Attach screenshot"
+                    className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground transition hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => void refreshSharedHistory()}
@@ -1628,6 +1768,7 @@ function Ask({
                     type="submit"
                     disabled={
                       loading ||
+                      preparingScreenshot ||
                       historyLoading ||
                       assignmentDirty ||
                       resourceLoading ||
@@ -1636,8 +1777,8 @@ function Ask({
                       !question.trim() ||
                       Boolean(selectedCourseId && !selectedCourse)
                     }
-                    aria-label="Send question"
-                    title="Send question"
+                    aria-label={screenshot ? "Send screenshot and question" : "Send question"}
+                    title={screenshot ? "Send screenshot and question" : "Send question"}
                     className="h-10 w-10 rounded-xl flex items-center justify-center transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed bg-primary text-primary-foreground"
                   >
                     {loading ? (
@@ -1648,6 +1789,11 @@ function Ask({
                   </button>
                 </div>
               </div>
+              {(preparingScreenshot || screenshotNotice) && (
+                <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
+                  {preparingScreenshot ? "Preparing screenshot…" : screenshotNotice}
+                </p>
+              )}
             </form>
             <p className="mx-auto mt-2 max-w-3xl text-center text-[10px] leading-5 text-muted-foreground">
               Uses your messages and saved course details. Paste readings or a draft when you want

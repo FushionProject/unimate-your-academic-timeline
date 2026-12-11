@@ -125,6 +125,7 @@ function fixture() {
       // Like React, state setters do not replace this render's closed-over value.
       messages: state.messages,
       sendingRef: { current: false },
+      screenshotPreparationRef: { current: null },
       activeRequestRef: { current: null },
       activeUserIdRef: { current: null },
       selectedConversationIdRef: { current: "conversation-A" },
@@ -149,6 +150,16 @@ function fixture() {
         state.writes.push("error");
         context.sendError = value;
       },
+      setAttachment: (value) => {
+        context.attachment = value;
+      },
+      setPreparingScreenshot: (value) => {
+        context.preparingScreenshot = value;
+      },
+      setScreenshotNotice: (value) => {
+        context.screenshotNotice = value;
+      },
+      prepareScreenshot: async (file) => file.dataUrl,
       setUsage: (value) => {
         state.writes.push("usage");
         context.usage = value;
@@ -166,8 +177,8 @@ function fixture() {
       },
     });
     execute(
-      `${declaration("getConversationHistory")}\n${declaration("handleSend")}\n${declaration("handleStarterPrompt")}\n` +
-        `globalThis.send = handleSend; globalThis.startPrompt = handleStarterPrompt; globalThis.mountRequestEffect = ${cleanupSource};`,
+      `${declaration("getConversationHistory")}\n${declaration("attachScreenshot")}\n${declaration("handleSend")}\n${declaration("handleStarterPrompt")}\n` +
+        `globalThis.attach = attachScreenshot; globalThis.send = handleSend; globalThis.startPrompt = handleStarterPrompt; globalThis.mountRequestEffect = ${cleanupSource};`,
     );
     return context.mountRequestEffect();
   };
@@ -303,6 +314,41 @@ for (const beforeLookup of [false, true]) {
   assert.equal(f.context.sendingRef.current, false);
   assert.equal(f.context.loading, false);
   assert.equal(f.context.question, "", "Sending the composer consumes that draft");
+}
+{
+  const f = fixture();
+  const image = "data:image/png;base64,AAAA";
+  f.mount();
+  await f.context.attach({ dataUrl: image });
+  assert.equal(f.state.requests.length, 0, "Preparing an attachment stays local");
+  assert.equal(f.context.attachment.dataUrl, image);
+
+  f.state.reply = async () =>
+    new Response(JSON.stringify({ error: "Temporary failure" }), { status: 503 });
+  await f.context.send(undefined, "normal", undefined, undefined, image);
+  assert.equal(f.context.attachment.dataUrl, image, "A failed send keeps the image for review");
+  assert.equal(f.context.sendError.hasScreenshot, true);
+
+  f.state.reply = async () => answer();
+  await f.context.send(undefined, "normal", undefined, undefined, image);
+  assert.equal(f.state.requests.length, 2);
+  assert.equal(f.state.requests[1].url, "/api/analyze-screenshot");
+  assert.equal(f.state.requests[1].headers.Authorization, "Bearer synthetic-token-A");
+  assert.equal(JSON.parse(f.state.requests[1].body).imageBase64, image);
+  assert.equal(f.context.attachment, null, "A successful send consumes the attachment");
+  assert.equal(f.state.saves[0].length, 4, "Shared history stores only the question and answer");
+
+  await f.context.send("Explain the last step");
+  assert.equal(f.state.requests[2].url, "/api/ask-unimate");
+  assert.ok(!("imageBase64" in JSON.parse(f.state.requests[2].body)));
+}
+{
+  const f = fixture();
+  f.mount();
+  await f.context.attach({ dataUrl: "data:image/png;base64,AAAA" });
+  f.state.lookup = async () => session("student-B", "synthetic-token-B");
+  await f.context.send(undefined, "normal", undefined, undefined, f.context.attachment.dataUrl);
+  assert.equal(f.state.requests.length, 0, "A screenshot cannot cross an account switch");
 }
 for (const fails of [false, true]) {
   const f = fixture();
