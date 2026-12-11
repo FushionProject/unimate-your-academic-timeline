@@ -2,6 +2,8 @@
 
 This local preview supports Apple Silicon and Intel Macs running macOS 14 Sonoma or newer.
 
+**Current verification gate:** version 0.2.1 is a private test build. Native screen capture is not yet cleared on the development Mac after its WindowServer failures. Start with **Open chat**, sign in, and test typing and the paperclip using an existing non-sensitive image. Do not use Capture or change Screen Recording permissions as part of that chat-only check. The capture instructions below describe the intended workflow after the remaining runtime check, not evidence that the crash is fixed.
+
 1. In Finder, double-click **UniMate Companion.app**. Open Simio in your usual school VM window.
 2. Click **Capture an area**. macOS opens its own screenshot selection controls; drag around the content you want, or press **Esc** to cancel. If access is missing, open Privacy & Security Settings, allow UniMate Companion under **Screen & System Audio Recording**, then quit and reopen the app.
 3. Review the image in the dock. Use **Copy image** to put it on the clipboard or **Clear** to discard it. Press **⌘H** to hide the app and choose UniMate in the Dock to show it again.
@@ -11,6 +13,8 @@ The capture uses macOS’s built-in screenshot selection instead of a UniMate fu
 You can also open the installed dock from **Settings → Companion → Open floating desktop dock**. macOS may ask before opening UniMate from the browser the first time.
 
 Choose **Open chat** to use Ask inside the floating dock. Sign in there with your UniMate account; the dock has its own WebKit session. This private preview may also ask for Vercel sign-in. If sign-in takes you to the dashboard, choose **Back to Ask**. If a sign-in provider requires a full browser, use **Open in browser** with the copy/paste fallback.
+
+The paperclip opens the Mac image picker. Canceling keeps the draft unchanged. Actions such as leaving an unsaved assignment or deleting a chat show a confirmation with **Cancel** selected by default. If the embedded chat process stops, the status explains how to reload instead of leaving an unexplained blank view; unsent drafts may need to be re-entered.
 
 After capturing, choose **Add to chat** to attach the preview to your current Pro conversation. Review it, type your question, and choose **Send** to analyze it. Adding the image never submits an AI request. Follow-ups use text unless you add another image. Images are delivered only to the configured UniMate preview’s /ask page, never to authentication screens or other sites. Existing account, Pro access, image-size, and usage checks still apply.
 
