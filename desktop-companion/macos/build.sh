@@ -14,7 +14,7 @@ mkdir -p "$app/Contents/MacOS"
 
 for arch in arm64 x86_64; do
     xcrun swiftc -O -parse-as-library -swift-version 5 -sdk "$sdk" -target "$arch-apple-macosx14.0" \
-        -module-cache-path "$build_dir/module-cache" "$source_dir/Companion.swift" "$source_dir/CaptureRunner.swift" "$source_dir/CompanionChat.swift" \
+        -module-cache-path "$build_dir/module-cache" "$source_dir/Companion.swift" "$source_dir/CaptureRunner.swift" "$source_dir/CompanionChat.swift" "$source_dir/DockWindowLifecycle.swift" \
         -o "$build_dir/UniMateCompanion-$arch"
 done
 

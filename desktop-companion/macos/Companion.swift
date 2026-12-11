@@ -1,8 +1,10 @@
 import AppKit
+import OSLog
 
 @main
 @MainActor
 final class Companion: NSObject, NSApplicationDelegate {
+    private let logger = Logger(subsystem: "app.unimate.desktop-companion", category: "Lifecycle")
     private let panel = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: 360, height: 142),
         styleMask: [.titled, .closable, .miniaturizable, .utilityWindow],
@@ -24,6 +26,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     private var attaching = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        logger.notice("Quit requested; capture active: \(self.capturing, privacy: .public)")
         guard capturing else { return .terminateNow }
         quitting = true
         captureRunner.cancel()
@@ -47,7 +50,10 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if !capturing { showDock() }
+        if capturing {
+            status.stringValue = "Canceling the selection and returning to your dock…"
+            captureRunner.cancel()
+        } else { showDock() }
         return false
     }
 
@@ -59,7 +65,11 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        // Capture temporarily removes our only panel. AppKit may close an
+        // order-out animation window then; that must not terminate the dock.
+        // Closing the dock also leaves it available from the Dock/Settings.
+        logger.info("Last window closed; keeping the companion available")
+        return DockWindowLifecycle.terminateAfterLastWindowClosed
     }
 
     private func setUpMenu() {
@@ -174,11 +184,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     private func showDock() {
-        NSApp.activate()
-        if panel.isMiniaturized {
-            panel.deminiaturize(nil)
-        }
-        panel.makeKeyAndOrderFront(nil)
+        DockWindowLifecycle.restore(panel)
     }
 
     @objc private func selectArea() {
@@ -191,21 +197,25 @@ final class Companion: NSObject, NSApplicationDelegate {
         }
 
         capturing = true
+        logger.notice("Capture selection started")
         screenSettings.isHidden = true
         capture.isEnabled = false
         status.stringValue = "Choose an area in the macOS screenshot controls. Press Esc to cancel."
-        panel.orderOut(nil)
-        NSApp.hide(nil)
+        DockWindowLifecycle.hideForCapture(panel)
         Task {
             defer {
                 capturing = false
                 capture.isEnabled = true
                 resizeDock()
                 if quitting { NSApp.reply(toApplicationShouldTerminate: true) }
-                else { showDock() }
+                else {
+                    showDock()
+                    logger.notice("Capture finished; dock restored")
+                }
             }
             do {
                 guard let imageData = try await captureRunner.run() else {
+                    logger.info("Capture selection canceled")
                     status.stringValue = "No capture added. Try again, or paste an image into Ask if you copied it."
                     return
                 }
@@ -213,10 +223,13 @@ final class Companion: NSObject, NSApplicationDelegate {
                     throw CaptureError.invalidImage
                 }
                 setPreview(image)
+                logger.info("Capture preview ready locally")
                 status.stringValue = "Ready to review · \(Int(image.size.width.rounded())) × \(Int(image.size.height.rounded())) · local preview"
             } catch CaptureRunner.Failure.timedOut {
+                logger.error("Capture selection timed out")
                 status.stringValue = "Capture timed out. Nothing was sent. You can try again when ready."
             } catch {
+                logger.error("Capture selection failed")
                 status.stringValue = "Couldn’t capture that area. Check Screen Recording access and try again."
             }
         }
