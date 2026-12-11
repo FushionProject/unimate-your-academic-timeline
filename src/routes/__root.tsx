@@ -1,4 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import type {} from "../lib/desktop-companion-bridge";
 import {
   Outlet,
   Link,
@@ -139,6 +141,11 @@ function RootShell({ children }: { children: React.ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [inDesktop, setInDesktop] = useState(false);
+  useEffect(() => {
+    setInDesktop(window.__unimateDesktop === true);
+  }, []);
+  const compact = inDesktop && pathname === "/ask";
   const { classic } = useJourneyExperience();
   const isPublicPage =
     pathname === "/" ||
@@ -168,14 +175,15 @@ function RootComponent() {
             >
               Skip to content
             </a>
-            <Navbar />
+            {!compact && <Navbar />}
             <div className="flex min-w-0 flex-1">
-              {(!isPublicPage || classic) && <Sidebar />}
+              {!compact && (!isPublicPage || classic) && <Sidebar />}
               <div
                 id="main-content"
-                className={`min-w-0 flex-1 ${!isPublicPage || classic ? "md:ml-16" : ""} ${isPublicPage ? "" : "p-4 sm:p-6"}`}
+                className={`min-w-0 flex-1 ${!compact && (!isPublicPage || classic) ? "md:ml-16" : ""} ${compact || isPublicPage ? "" : "p-4 sm:p-6"}`}
               >
-                {!isAuthPage &&
+                {!compact &&
+                  !isAuthPage &&
                   (classic || (!isPublicPage && pathname !== "/dashboard")) &&
                   (isPublicPage ? (
                     <div className="px-4 pt-4 sm:px-6 sm:pt-6">

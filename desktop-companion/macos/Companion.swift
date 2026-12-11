@@ -17,6 +17,11 @@ final class Companion: NSObject, NSApplicationDelegate {
     private var capturing = false
     private var quitting = false
     private let captureRunner = CaptureRunner()
+    private let chat = CompanionChat()
+    private let chatToggle = NSButton(title: "Open chat", target: nil, action: nil)
+    private let addToChat = NSButton(title: "Add to chat", target: nil, action: nil)
+    private let chatActions = NSStackView()
+    private var attaching = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard capturing else { return .terminateNow }
@@ -68,6 +73,15 @@ final class Companion: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Quit UniMate Companion", action: #selector(NSApplication.terminate(_:)),
                      keyEquivalent: "q")
         item.submenu = menu
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Edit")
+        for (title, selector, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"),
+                                      ("Copy", "copy:", "c"), ("Paste", "paste:", "v"),
+                                      ("Select All", "selectAll:", "a")] {
+            edit.addItem(withTitle: title, action: Selector(selector), keyEquivalent: key)
+        }
+        editItem.submenu = edit
+        bar.addItem(editItem)
         NSApp.mainMenu = bar
     }
 
@@ -110,21 +124,43 @@ final class Companion: NSObject, NSApplicationDelegate {
         previewActions.addArrangedSubview(
             NSButton(title: "Clear", target: self, action: #selector(clearImage))
         )
+        addToChat.target = self
+        addToChat.action = #selector(attachToChat)
+        previewActions.insertArrangedSubview(addToChat, at: 0)
         previewActions.isHidden = true
 
-        let stack = NSStackView(views: [heading, help, capture, screenSettings, preview, previewActions, status])
+        chatToggle.target = self
+        chatToggle.action = #selector(toggleChat)
+        let controls = NSStackView(views: [capture, chatToggle])
+        chat.view.isHidden = true
+        chatActions.addArrangedSubview(NSButton(title: "Back to Ask", target: self, action: #selector(returnToChat)))
+        chatActions.addArrangedSubview(NSButton(title: "Account", target: self, action: #selector(openAccount)))
+        chatActions.addArrangedSubview(NSButton(title: "Open in browser", target: self, action: #selector(openWebsite)))
+        chatActions.isHidden = true
+        chat.view.translatesAutoresizingMaskIntoConstraints = false
+        chat.view.widthAnchor.constraint(equalToConstant: 332).isActive = true
+        chat.view.heightAnchor.constraint(equalToConstant: 440).isActive = true
+        chat.onStatus = { [weak self] message in self?.status.stringValue = message }
+
+        let stack = NSStackView(views: [heading, help, controls, screenSettings, preview, previewActions, status, chatActions, chat.view])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 9
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let body = NSView()
-        panel.contentView = body
+        let body = DockBody()
+        body.translatesAutoresizingMaskIntoConstraints = false
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.documentView = body
+        panel.contentView = scroll
+        body.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
         body.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: body.topAnchor, constant: 13),
             stack.leadingAnchor.constraint(equalTo: body.leadingAnchor, constant: 14),
             stack.trailingAnchor.constraint(equalTo: body.trailingAnchor, constant: -14),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: body.bottomAnchor, constant: -12),
+            stack.bottomAnchor.constraint(equalTo: body.bottomAnchor, constant: -12),
             preview.widthAnchor.constraint(equalToConstant: 332),
             preview.heightAnchor.constraint(equalToConstant: 187),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor)
@@ -146,7 +182,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     @objc private func selectArea() {
-        guard !capturing else { return }
+        guard !capturing, !attaching else { return }
         guard CGPreflightScreenCaptureAccess() else {
             screenSettings.isHidden = false
             status.stringValue = "Allow UniMate Companion in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen the app."
@@ -206,8 +242,9 @@ final class Companion: NSObject, NSApplicationDelegate {
 
     private func resizeDock() {
         let topLeft = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
-        let height: CGFloat = (preview.image == nil ? 180 : 410) + (screenSettings.isHidden ? 0 : 90)
-        panel.setContentSize(NSSize(width: 360, height: height))
+        let height: CGFloat = (preview.image == nil ? 180 : 410) + (screenSettings.isHidden ? 0 : 90) + (chat.view.isHidden ? 0 : 450)
+        let availableHeight = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? 800
+        panel.setContentSize(NSSize(width: 360, height: min(height, 680, availableHeight - 40)))
         panel.setFrameTopLeftPoint(topLeft)
         if let screen = panel.screen {
             panel.setFrame(panel.constrainFrameRect(panel.frame, to: screen), display: true)
@@ -224,11 +261,57 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     @objc private func clearImage() {
+        guard !attaching else { return }
         setPreview(nil)
         status.stringValue = "Preview cleared."
+    }
+
+    @objc private func toggleChat() {
+        chat.view.isHidden.toggle()
+        chatActions.isHidden = chat.view.isHidden
+        chatToggle.title = chat.view.isHidden ? "Open chat" : "Hide chat"
+        if !chat.view.isHidden { chat.open() }
+        resizeDock()
+    }
+
+    @objc private func attachToChat() {
+        guard !attaching, !capturing, let image = preview.image else { return }
+        chat.view.isHidden = false
+        chatActions.isHidden = false
+        chatToggle.title = "Hide chat"
+        chat.open()
+        resizeDock()
+        attaching = true
+        addToChat.isEnabled = false
+        capture.isEnabled = false
+        Task {
+            defer {
+                attaching = false
+                addToChat.isEnabled = true
+                capture.isEnabled = true
+            }
+            do {
+                if try await chat.attach(image) {
+                    setPreview(nil)
+                    status.stringValue = "Image added. Type your question in chat and choose Send when ready."
+                } else {
+                    status.stringValue = "Open a Pro chat below, then click Add to chat again. For a large image, capture a smaller area."
+                }
+            } catch {
+                status.stringValue = "Image is still here. Wait for chat to load, then try Add to chat again."
+            }
+        }
     }
 
     private enum CaptureError: Error {
         case invalidImage
     }
+
+    @objc private func returnToChat() { chat.returnToAsk() }
+    @objc private func openAccount() { chat.openAccount() }
+    @objc private func openWebsite() { NSWorkspace.shared.open(CompanionChat.site.appendingPathComponent("ask")) }
+}
+
+private final class DockBody: NSView {
+    override var isFlipped: Bool { true }
 }

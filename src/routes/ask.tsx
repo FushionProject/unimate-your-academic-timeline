@@ -34,6 +34,7 @@ import { AssignmentWorkspace } from "../components/assignment-workspace";
 import { StudyResourceSave } from "../components/study-resources";
 import { listStudyWorkspace, type StudyItem } from "../lib/study-workspace";
 import { prepareScreenshot } from "../lib/screenshot-attachment";
+import { installDesktopAttachmentReceiver } from "../lib/desktop-companion-bridge";
 import {
   createCompanionConversation,
   deleteCompanionConversation,
@@ -864,39 +865,46 @@ function Ask({
     }));
   };
 
-  const attachScreenshot = async (file: File) => {
-    if (!userId || !selectedConversationId || historyLoading || sendingRef.current) return;
-    const conversationId = selectedConversationId;
-    screenshotPreparationRef.current?.abort();
-    const controller = new AbortController();
-    screenshotPreparationRef.current = controller;
-    setPreparingScreenshot(true);
-    setScreenshotNotice("");
-    try {
-      const dataUrl = await prepareScreenshot(file, controller.signal);
-      if (
-        controller.signal.aborted ||
-        activeUserIdRef.current !== userId ||
-        selectedConversationIdRef.current !== conversationId
-      ) {
-        return;
+  const attachScreenshot = useCallback(
+    async (file: File) => {
+      if (!userId || !selectedConversationId || historyLoading || sendingRef.current) return false;
+      const conversationId = selectedConversationId;
+      screenshotPreparationRef.current?.abort();
+      const controller = new AbortController();
+      screenshotPreparationRef.current = controller;
+      setPreparingScreenshot(true);
+      setScreenshotNotice("");
+      try {
+        const dataUrl = await prepareScreenshot(file, controller.signal);
+        if (
+          controller.signal.aborted ||
+          activeUserIdRef.current !== userId ||
+          selectedConversationIdRef.current !== conversationId
+        ) {
+          return false;
+        }
+        setAttachment({ conversationId, dataUrl });
+        setSendError(null);
+        questionInputRef.current?.focus();
+        return true;
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setScreenshotNotice(
+            error instanceof Error ? error.message : "That screenshot could not be attached.",
+          );
+        }
+        return false;
+      } finally {
+        if (screenshotPreparationRef.current === controller) {
+          screenshotPreparationRef.current = null;
+          setPreparingScreenshot(false);
+        }
       }
-      setAttachment({ conversationId, dataUrl });
-      setSendError(null);
-      questionInputRef.current?.focus();
-    } catch (error) {
-      if (!controller.signal.aborted) {
-        setScreenshotNotice(
-          error instanceof Error ? error.message : "That screenshot could not be attached.",
-        );
-      }
-    } finally {
-      if (screenshotPreparationRef.current === controller) {
-        screenshotPreparationRef.current = null;
-        setPreparingScreenshot(false);
-      }
-    }
-  };
+    },
+    [userId, selectedConversationId, historyLoading],
+  );
+
+  useEffect(() => installDesktopAttachmentReceiver(window, attachScreenshot), [attachScreenshot]);
 
   const handleSend = async (
     overrideQuestion?: string,

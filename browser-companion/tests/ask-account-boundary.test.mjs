@@ -75,6 +75,8 @@ function fixture() {
   let auth;
   const context = vm.createContext({
     exports: {},
+    // Each fixture mount evaluates one render's real callback declarations.
+    useCallback: (callback) => callback,
     z,
     crypto,
     Response,
