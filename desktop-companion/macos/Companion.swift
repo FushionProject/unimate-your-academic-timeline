@@ -45,10 +45,6 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
         true
     }
 
-    func applicationDidResignActive(_ notification: Notification) {
-        selection?.didFinish?(nil)
-    }
-
     func windowWillClose(_ notification: Notification) {
         let picker = selection
         selection = nil
