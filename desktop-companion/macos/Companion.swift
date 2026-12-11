@@ -205,9 +205,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
             defer {
                 capturing = false
                 capture.isEnabled = true
-                if NSApp.isActive && panel.isVisible {
-                    panel.makeKeyAndOrderFront(nil)
-                }
+                // Return to the dock so the user can see the preview or capture error.
+                showDock()
             }
             do {
                 let image = try await takeScreenshot(of: area, displayID: displayID, displaySize: displaySize)
