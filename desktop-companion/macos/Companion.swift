@@ -15,6 +15,15 @@ final class Companion: NSObject, NSApplicationDelegate {
     private let preview = NSImageView()
     private let previewActions = NSStackView()
     private var capturing = false
+    private var quitting = false
+    private let captureRunner = CaptureRunner()
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard capturing else { return .terminateNow }
+        quitting = true
+        captureRunner.cancel()
+        return .terminateLater
+    }
 
     static func main() {
         let app = NSApplication.shared
@@ -33,7 +42,7 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        showDock()
+        if !capturing { showDock() }
         return false
     }
 
@@ -41,7 +50,7 @@ final class Companion: NSObject, NSApplicationDelegate {
         guard urls.contains(where: {
             $0.scheme == "unimate-companion" && $0.host == "show"
         }) else { return }
-        showDock()
+        if !capturing { showDock() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -72,7 +81,7 @@ final class Companion: NSObject, NSApplicationDelegate {
 
         let heading = NSTextField(labelWithString: "Your UniMate dock")
         heading.font = .systemFont(ofSize: 15, weight: .semibold)
-        let help = NSTextField(labelWithString: "Select an area from any app. Review it before adding it to Ask.")
+        let help = NSTextField(wrappingLabelWithString: "Select an area from any app. Review it before adding it to Ask.")
         help.textColor = .secondaryLabelColor
         status.textColor = .secondaryLabelColor
         status.setAccessibilityLabel("Capture status")
@@ -120,6 +129,8 @@ final class Companion: NSObject, NSApplicationDelegate {
             preview.heightAnchor.constraint(equalToConstant: 187),
             status.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
+        help.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        resizeDock()
 
         if let area = NSScreen.main?.visibleFrame {
             panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - panel.frame.width - 16, y: area.maxY - 14))
@@ -139,10 +150,12 @@ final class Companion: NSObject, NSApplicationDelegate {
         guard CGPreflightScreenCaptureAccess() else {
             screenSettings.isHidden = false
             status.stringValue = "Allow UniMate Companion in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen the app."
+            resizeDock()
             return
         }
 
         capturing = true
+        screenSettings.isHidden = true
         capture.isEnabled = false
         status.stringValue = "Choose an area in the macOS screenshot controls. Press Esc to cancel."
         panel.orderOut(nil)
@@ -151,11 +164,13 @@ final class Companion: NSObject, NSApplicationDelegate {
             defer {
                 capturing = false
                 capture.isEnabled = true
-                showDock()
+                resizeDock()
+                if quitting { NSApp.reply(toApplicationShouldTerminate: true) }
+                else { showDock() }
             }
             do {
-                guard let imageData = try await takeScreenshot() else {
-                    status.stringValue = "Capture canceled. Your screen wasn’t saved."
+                guard let imageData = try await captureRunner.run() else {
+                    status.stringValue = "No capture added. Try again, or paste an image into Ask if you copied it."
                     return
                 }
                 guard let image = NSImage(data: imageData) else {
@@ -163,6 +178,8 @@ final class Companion: NSObject, NSApplicationDelegate {
                 }
                 setPreview(image)
                 status.stringValue = "Ready to review · \(Int(image.size.width.rounded())) × \(Int(image.size.height.rounded())) · local preview"
+            } catch CaptureRunner.Failure.timedOut {
+                status.stringValue = "Capture timed out. Nothing was sent. You can try again when ready."
             } catch {
                 status.stringValue = "Couldn’t capture that area. Check Screen Recording access and try again."
             }
@@ -170,6 +187,8 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openScreenRecordingSettings() {
+        // Register the app only after the user explicitly opens permission setup.
+        if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
         let settingsURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
         guard let url = URL(string: settingsURL) else {
             status.stringValue = "Open System Settings → Privacy & Security → Screen Recording."
@@ -178,40 +197,17 @@ final class Companion: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.open(url)
     }
 
-    private func takeScreenshot() async throws -> Data? {
-        let imageURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("unimate-capture-\(UUID().uuidString).png")
-
-        return try await withCheckedThrowingContinuation { continuation in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            process.arguments = ["-i", "-s", "-x", imageURL.path]
-            process.terminationHandler = { finishedProcess in
-                defer { try? FileManager.default.removeItem(at: imageURL) }
-                guard finishedProcess.terminationStatus == 0 else {
-                    continuation.resume(throwing: CaptureError.commandFailed)
-                    return
-                }
-                continuation.resume(returning: try? Data(contentsOf: imageURL))
-            }
-            do {
-                try process.run()
-                DispatchQueue.global().asyncAfter(deadline: .now() + 120) {
-                    if process.isRunning { process.terminate() }
-                }
-            } catch {
-                try? FileManager.default.removeItem(at: imageURL)
-                continuation.resume(throwing: error)
-            }
-        }
-    }
-
     private func setPreview(_ image: NSImage?) {
         preview.image = image
         preview.isHidden = image == nil
         previewActions.isHidden = image == nil
+        resizeDock()
+    }
+
+    private func resizeDock() {
         let topLeft = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
-        panel.setContentSize(NSSize(width: 360, height: image == nil ? 142 : 374))
+        let height: CGFloat = (preview.image == nil ? 180 : 410) + (screenSettings.isHidden ? 0 : 90)
+        panel.setContentSize(NSSize(width: 360, height: height))
         panel.setFrameTopLeftPoint(topLeft)
         if let screen = panel.screen {
             panel.setFrame(panel.constrainFrameRect(panel.frame, to: screen), display: true)
@@ -233,7 +229,6 @@ final class Companion: NSObject, NSApplicationDelegate {
     }
 
     private enum CaptureError: Error {
-        case commandFailed
         case invalidImage
     }
 }
