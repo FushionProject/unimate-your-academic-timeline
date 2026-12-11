@@ -168,7 +168,7 @@ function RootComponent() {
       <AuthProvider>
         <BillingStatusWarmup />
         <ThemeProvider>
-          <div className="min-h-screen flex flex-col">
+          <div className={`min-h-screen flex flex-col ${compact ? "desktop-companion-shell" : ""}`}>
             <a
               href="#main-content"
               className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background transition-transform focus:translate-y-0"

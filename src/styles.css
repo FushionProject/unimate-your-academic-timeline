@@ -302,3 +302,96 @@ html.dark {
 .scrollbar-hidden::-webkit-scrollbar {
   display: none;
 }
+
+/* The native dock is a small viewport. Keep the composer reachable while
+   messages and optional course details scroll independently. Website layout
+   stays unchanged; this class is set only by the native shell on /ask. */
+.desktop-companion-shell .ask-layout {
+  height: 100dvh;
+  min-height: 0;
+  padding: 8px;
+  gap: 6px;
+  overflow: hidden;
+}
+.desktop-companion-shell .ask-heading {
+  flex-shrink: 0;
+  margin: 0;
+  gap: 4px;
+}
+.desktop-companion-shell .ask-heading > div {
+  display: none;
+}
+.desktop-companion-shell .ask-heading > a {
+  max-width: 62%;
+  padding: 4px 6px;
+  font-size: 10px;
+}
+.desktop-companion-shell .ask-heading > button {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.desktop-companion-shell .ask-frame,
+.desktop-companion-shell .ask-column {
+  min-height: 0;
+}
+.desktop-companion-shell .ask-frame {
+  border-radius: 14px;
+}
+.desktop-companion-shell .ask-column > :not(.ask-messages) {
+  flex-shrink: 0;
+}
+.desktop-companion-shell .ask-context > summary {
+  display: list-item;
+  list-style-position: inside;
+}
+.desktop-companion-shell .ask-context-content {
+  max-height: 28dvh;
+  overflow: auto;
+}
+.desktop-companion-shell .ask-column > .ask-context {
+  flex-shrink: 1;
+  min-height: 32px;
+  max-height: 36dvh;
+  overflow: auto;
+}
+.desktop-companion-shell .ask-messages {
+  min-height: 40px;
+  padding: 12px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.desktop-companion-shell .ask-empty,
+.desktop-companion-shell .ask-loading {
+  min-height: 0;
+}
+.desktop-companion-shell .ask-empty h2 {
+  font-size: 22px;
+}
+.desktop-companion-shell .ask-composer {
+  max-height: 48dvh;
+  overflow-y: auto;
+  padding: 6px;
+}
+.desktop-companion-shell .ask-column > .ask-composer {
+  flex-shrink: 1;
+  min-height: 130px;
+}
+.desktop-companion-shell .ask-layout > section,
+.desktop-companion-shell .ask-column > [role="status"] {
+  max-height: 20dvh;
+  overflow: auto;
+}
+.desktop-companion-shell .ask-composer textarea {
+  min-height: 48px;
+  height: 48px;
+  max-height: 96px;
+}
+.desktop-companion-shell .ask-composer > p {
+  text-align: left;
+  line-height: 1.3;
+  margin-top: 4px;
+}
+.desktop-companion-shell .ask-composer img {
+  max-height: 72px;
+}

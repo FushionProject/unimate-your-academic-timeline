@@ -380,6 +380,10 @@ function Ask({
 }) {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const [inDesktop, setInDesktop] = useState(false);
+  useEffect(() => {
+    setInDesktop(window.__unimateDesktop === true);
+  }, []);
   const [question, setQuestionState] = useState(initialDraft ?? search.prompt ?? "");
   const questionValueRef = useRef(question);
   const setQuestion = useCallback(
@@ -1077,8 +1081,8 @@ function Ask({
   };
 
   return (
-    <main className="mx-auto flex min-h-[calc(100dvh-10rem)] max-w-7xl flex-col px-3 py-5 sm:px-6 sm:py-7">
-      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <main className="ask-layout mx-auto flex min-h-[calc(100dvh-10rem)] max-w-7xl flex-col px-3 py-5 sm:px-6 sm:py-7">
+      <header className="ask-heading mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <LogoMark className="h-10 w-10" />
           <div>
@@ -1125,7 +1129,7 @@ function Ask({
           </button>
         </section>
       )}
-      <div className="flex min-h-[38rem] w-full flex-1 overflow-hidden rounded-3xl border border-border/60 bg-card/50 shadow-[var(--shadow-card)]">
+      <div className="ask-frame flex min-h-[38rem] w-full flex-1 overflow-hidden rounded-3xl border border-border/60 bg-card/50 shadow-[var(--shadow-card)]">
         <aside className="hidden w-64 shrink-0 flex-col border-r border-border/60 bg-card/50 md:flex">
           <div className="flex items-center justify-between border-b border-border/60 p-4">
             <div>
@@ -1216,7 +1220,7 @@ function Ask({
             </Link>
           </div>
         </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="ask-column flex min-w-0 flex-1 flex-col">
           <div className="flex items-center justify-between border-b border-border/60 px-4 py-3 md:hidden">
             <select
               value={selectedConversationId || ""}
@@ -1265,127 +1269,142 @@ function Ask({
               {conversationNotice}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2 border-b border-border/60 bg-background/50 px-4 py-3 sm:px-6">
-            <label htmlFor="ask-course" className="text-xs font-medium text-muted-foreground">
-              Focus
-            </label>
-            <select
-              id="ask-course"
-              value={selectedCourseId}
-              disabled={loading || coursesLoading}
-              onChange={(event) => setSelectedCourseId(event.target.value)}
-              className="min-h-9 max-w-full rounded-lg border border-border bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <option value="">All my schoolwork</option>
-              {selectedCourseId && !selectedCourse && (
-                <option value={selectedCourseId}>Course unavailable — choose a focus</option>
-              )}
-              {courses.map((course) => (
-                <option key={course.id} value={course.id}>
-                  {course.course_code || course.name}
-                  {course.course_code ? ` · ${course.name}` : ""}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-muted-foreground">
-              {coursesError
-                ? "Course context couldn’t load. General help is still available."
-                : coursesLoading
-                  ? "Loading your courses…"
-                  : selectedCourseId && !selectedCourse
-                    ? "Choose an available course or all schoolwork."
-                    : courses.length
-                      ? `${selectedCourse ? selectedCourse.course_code || selectedCourse.name : `${courses.length} saved courses`} · ${upcomingCount} open assignments`
-                      : "Add courses in your dashboard for more personal help."}
-            </span>
-          </div>
-          <p className="border-b border-border/60 px-4 py-2 text-xs leading-5 text-muted-foreground sm:px-6">
-            UniMate uses your saved courses and deadline dates. Uploaded syllabus text and Notes
-            aren’t included automatically. Choose a saved note or add assignment instructions for
-            source-specific help.
-          </p>
-          {(resourceLoading || resourceError || savedResource) && (
-            <section
-              aria-label="Selected saved source"
-              className="border-b border-border/60 bg-primary/5 px-4 py-4 text-sm sm:px-6"
-            >
-              {resourceLoading ? (
-                <p role="status">Opening your saved source…</p>
-              ) : resourceError ? (
-                <p role="alert">{resourceError}</p>
-              ) : (
-                savedResource && (
-                  <>
-                    <p className="font-semibold">
-                      Using your saved {savedResource.kind}: {savedResource.title}
-                    </p>
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                      {savedResource.kind === "link"
-                        ? "Your saved title, link, and annotation are included. The linked page is not read automatically."
-                        : "This note’s saved text is included with your question. Other notes stay out of this conversation."}
-                    </p>
-                    <details className="mt-2">
-                      <summary className="cursor-pointer text-xs font-semibold">
-                        Review source text
-                      </summary>
-                      <p className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs leading-5">
-                        {savedResource.content ||
-                          "No annotation saved. Paste the relevant passage into your question."}
-                      </p>
-                    </details>
-                  </>
-                )
-              )}
-              {!resourceLoading && (
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => {
-                    setSavedResource(null);
-                    setResourceError("");
-                  }}
-                  className="mt-2 min-h-9 text-xs font-semibold underline underline-offset-4"
+          <details className="ask-context" open={!inDesktop}>
+            <summary className="hidden cursor-pointer border-b border-border/60 px-3 py-2 text-xs font-medium">
+              Course & assignment
+              {assignmentDirty
+                ? " · Unsaved changes"
+                : resourceError
+                  ? " · Source needs attention"
+                  : ""}
+            </summary>
+            <div className="ask-context-content">
+              <div className="flex flex-wrap items-center gap-2 border-b border-border/60 bg-background/50 px-4 py-3 sm:px-6">
+                <label htmlFor="ask-course" className="text-xs font-medium text-muted-foreground">
+                  Focus
+                </label>
+                <select
+                  id="ask-course"
+                  value={selectedCourseId}
+                  disabled={loading || coursesLoading}
+                  onChange={(event) => setSelectedCourseId(event.target.value)}
+                  className="min-h-9 max-w-full rounded-lg border border-border bg-background px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  Continue without this source
-                </button>
+                  <option value="">All my schoolwork</option>
+                  {selectedCourseId && !selectedCourse && (
+                    <option value={selectedCourseId}>Course unavailable — choose a focus</option>
+                  )}
+                  {courses.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.course_code || course.name}
+                      {course.course_code ? ` · ${course.name}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs text-muted-foreground">
+                  {coursesError
+                    ? "Course context couldn’t load. General help is still available."
+                    : coursesLoading
+                      ? "Loading your courses…"
+                      : selectedCourseId && !selectedCourse
+                        ? "Choose an available course or all schoolwork."
+                        : courses.length
+                          ? `${selectedCourse ? selectedCourse.course_code || selectedCourse.name : `${courses.length} saved courses`} · ${upcomingCount} open assignments`
+                          : "Add courses in your dashboard for more personal help."}
+                </span>
+              </div>
+              <p className="border-b border-border/60 px-4 py-2 text-xs leading-5 text-muted-foreground sm:px-6">
+                UniMate uses your saved courses and deadline dates. Uploaded syllabus text and Notes
+                aren’t included automatically. Choose a saved note or add assignment instructions
+                for source-specific help.
+              </p>
+              {(resourceLoading || resourceError || savedResource) && (
+                <section
+                  aria-label="Selected saved source"
+                  className="border-b border-border/60 bg-primary/5 px-4 py-4 text-sm sm:px-6"
+                >
+                  {resourceLoading ? (
+                    <p role="status">Opening your saved source…</p>
+                  ) : resourceError ? (
+                    <p role="alert">{resourceError}</p>
+                  ) : (
+                    savedResource && (
+                      <>
+                        <p className="font-semibold">
+                          Using your saved {savedResource.kind}: {savedResource.title}
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                          {savedResource.kind === "link"
+                            ? "Your saved title, link, and annotation are included. The linked page is not read automatically."
+                            : "This note’s saved text is included with your question. Other notes stay out of this conversation."}
+                        </p>
+                        <details className="mt-2">
+                          <summary className="cursor-pointer text-xs font-semibold">
+                            Review source text
+                          </summary>
+                          <p className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs leading-5">
+                            {savedResource.content ||
+                              "No annotation saved. Paste the relevant passage into your question."}
+                          </p>
+                        </details>
+                      </>
+                    )
+                  )}
+                  {!resourceLoading && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setSavedResource(null);
+                        setResourceError("");
+                      }}
+                      className="mt-2 min-h-9 text-xs font-semibold underline underline-offset-4"
+                    >
+                      Continue without this source
+                    </button>
+                  )}
+                </section>
               )}
-            </section>
-          )}
-          {userId &&
-            selectedConversationId &&
-            !savedResource &&
-            !resourceLoading &&
-            !resourceError && (
-              <AssignmentWorkspace
-                key={`${userId}:${selectedConversationId}`}
-                userId={userId}
-                conversationId={selectedConversationId}
-                initialItemId={
-                  !search.conversation || search.conversation === selectedConversationId
-                    ? search.workspace
-                    : undefined
-                }
-                initialTitle={
-                  assignmentSeed?.conversationId === selectedConversationId
-                    ? assignmentSeed.title
-                    : undefined
-                }
-                initialCourseId={
-                  assignmentSeed?.conversationId === selectedConversationId
-                    ? assignmentSeed.courseId
-                    : search.workspace
-                      ? search.course
-                      : undefined
-                }
-                startExpanded={assignmentSeed?.conversationId === selectedConversationId}
-                courses={courses}
-                disabled={loading || historyLoading || conversationBusy}
-                onContextChange={onAssignmentContext}
-                onAsk={(prompt, item) => void handleSend(prompt, "normal", item.id)}
-              />
-            )}
+              {userId &&
+                selectedConversationId &&
+                !savedResource &&
+                !resourceLoading &&
+                !resourceError && (
+                  <AssignmentWorkspace
+                    key={`${userId}:${selectedConversationId}`}
+                    userId={userId}
+                    conversationId={selectedConversationId}
+                    initialItemId={
+                      !search.conversation || search.conversation === selectedConversationId
+                        ? search.workspace
+                        : undefined
+                    }
+                    initialTitle={
+                      assignmentSeed?.conversationId === selectedConversationId
+                        ? assignmentSeed.title
+                        : undefined
+                    }
+                    initialCourseId={
+                      assignmentSeed?.conversationId === selectedConversationId
+                        ? assignmentSeed.courseId
+                        : search.workspace
+                          ? search.course
+                          : undefined
+                    }
+                    startExpanded={assignmentSeed?.conversationId === selectedConversationId}
+                    courses={courses}
+                    disabled={loading || historyLoading || conversationBusy}
+                    onContextChange={onAssignmentContext}
+                    onAsk={(prompt, item) => void handleSend(prompt, "normal", item.id)}
+                  />
+                )}
+            </div>
+          </details>
           {/* Conversation Area */}
-          <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8">
+          <div
+            className="ask-messages flex-1 overflow-y-auto px-4 py-6 sm:px-6 sm:py-8"
+            aria-label="Conversation messages"
+          >
             {selectedConversationId && (
               <div className="mx-auto mb-5 flex max-w-3xl items-center gap-2 text-sm">
                 <span className="font-medium text-foreground">
@@ -1401,7 +1420,7 @@ function Ask({
             )}
             {historyLoading ? (
               <div
-                className="flex min-h-[22rem] flex-col items-center justify-center gap-3 text-sm text-muted-foreground"
+                className="ask-loading flex min-h-[22rem] flex-col items-center justify-center gap-3 text-sm text-muted-foreground"
                 role="status"
                 aria-live="polite"
               >
@@ -1409,7 +1428,7 @@ function Ask({
                 Opening your conversation…
               </div>
             ) : messages.length === 0 ? (
-              <div className="mx-auto flex min-h-[25rem] max-w-2xl flex-col items-center justify-center text-center">
+              <div className="ask-empty mx-auto flex min-h-[25rem] max-w-2xl flex-col items-center justify-center text-center">
                 <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-primary/15">
                   <Sparkles className="h-7 w-7 text-primary" aria-hidden="true" />
                 </div>
@@ -1608,7 +1627,7 @@ function Ask({
           </div>
 
           {/* Input Bar */}
-          <div className="border-t border-border/60 bg-background/80 p-3 pb-24 backdrop-blur sm:p-4 sm:pb-4">
+          <div className="ask-composer border-t border-border/60 bg-background/80 p-3 pb-24 backdrop-blur sm:p-4 sm:pb-4">
             {historyNotice && (
               <div className="mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                 <span>{historyNotice}</span>

@@ -28,6 +28,10 @@ The app bundle is in desktop-companion/bin/macos. It has an ad hoc signature for
 
 ## Verification without screen access
 
+The embedded Ask layout keeps the composer in the dock viewport. Open **Course & assignment** for saved context and assignment controls. Long histories scroll separately from the composer. This presentation is limited to native Ask; the website keeps its expanded layout.
+
+After `npm run build:vercel`, run `node browser-companion/tests/desktop-chat-layout.test.mjs` to measure the actual Ask markup with synthetic content in a headless browser. Set `PLAYWRIGHT_MODULE_PATH` if Playwright is provided outside this project, and `UNIMATE_LAYOUT_BROWSER` to use an existing headless Chromium executable. The test covers empty and long chats, expanded assignment controls, screenshot drafts, and the unchanged website disclosure state. It does not launch the native app or use screen capture.
+
 The capture process checks use synthetic shell commands, never the screenshot executable. They cover successful output, canceled selection, failed commands with partial output, timeout (including a child that ignores termination), concurrent requests, explicit cancellation, launch failures, and temporary-file cleanup.
 
 ~~~sh
