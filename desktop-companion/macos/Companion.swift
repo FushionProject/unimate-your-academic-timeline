@@ -1,21 +1,19 @@
 import AppKit
-import ScreenCaptureKit
 
 @main
 @MainActor
-final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class Companion: NSObject, NSApplicationDelegate {
     private let panel = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: 360, height: 142),
         styleMask: [.titled, .closable, .miniaturizable, .utilityWindow],
         backing: .buffered,
         defer: false
     )
-    private let capture = NSButton(title: "Capture area", target: nil, action: nil)
-    private let screenSettings = NSButton(title: "Open Screen Recording Settings", target: nil, action: nil)
+    private let capture = NSButton(title: "Capture an area", target: nil, action: nil)
+    private let screenSettings = NSButton(title: "Open Privacy & Security Settings", target: nil, action: nil)
     private let status = NSTextField(wrappingLabelWithString: "Ready · preview stays on this Mac")
     private let preview = NSImageView()
     private let previewActions = NSStackView()
-    private var selection: SelectionPanel?
     private var capturing = false
 
     static func main() {
@@ -35,20 +33,19 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if selection == nil && !capturing {
-            showDock()
-        }
+        showDock()
         return false
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: {
+            $0.scheme == "unimate-companion" && $0.host == "show"
+        }) else { return }
+        showDock()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        let picker = selection
-        selection = nil
-        picker?.orderOut(nil)
     }
 
     private func setUpMenu() {
@@ -67,16 +64,15 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func setUpPanel() {
         panel.title = "UniMate Companion"
-        panel.delegate = self
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isFloatingPanel = true
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let heading = NSTextField(labelWithString: "Screen capture")
+        let heading = NSTextField(labelWithString: "Your UniMate dock")
         heading.font = .systemFont(ofSize: 15, weight: .semibold)
-        let help = NSTextField(labelWithString: "Place this dock on the display you want to capture.")
+        let help = NSTextField(labelWithString: "Select an area from any app. Review it before adding it to Ask.")
         help.textColor = .secondaryLabelColor
         status.textColor = .secondaryLabelColor
         status.setAccessibilityLabel("Capture status")
@@ -139,35 +135,38 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc private func selectArea() {
-        if let selection {
-            selection.didFinish?(nil)
-            return
-        }
         guard !capturing else { return }
         guard CGPreflightScreenCaptureAccess() else {
-            _ = CGRequestScreenCaptureAccess()
             screenSettings.isHidden = false
-            status.stringValue = "UniMate needs Screen Recording access. Enable it in Privacy & Security, then quit and reopen."
-            return
-        }
-        guard let screen = panel.screen,
-              let display = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        else {
-            status.stringValue = "Move the dock onto the display you want to capture."
+            status.stringValue = "Allow UniMate Companion in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen the app."
             return
         }
 
-        let displaySize = screen.frame.size
-        let picker = SelectionPanel(frame: screen.frame)
-        picker.didFinish = { [weak self] area in
-            self?.finishSelection(area, displayID: display.uint32Value, displaySize: displaySize)
+        capturing = true
+        capture.isEnabled = false
+        status.stringValue = "Choose an area in the macOS screenshot controls. Press Esc to cancel."
+        panel.orderOut(nil)
+        NSApp.hide(nil)
+        Task {
+            defer {
+                capturing = false
+                capture.isEnabled = true
+                showDock()
+            }
+            do {
+                guard let imageData = try await takeScreenshot() else {
+                    status.stringValue = "Capture canceled. Your screen wasn’t saved."
+                    return
+                }
+                guard let image = NSImage(data: imageData) else {
+                    throw CaptureError.invalidImage
+                }
+                setPreview(image)
+                status.stringValue = "Ready to review · \(Int(image.size.width.rounded())) × \(Int(image.size.height.rounded())) · local preview"
+            } catch {
+                status.stringValue = "Couldn’t capture that area. Check Screen Recording access and try again."
+            }
         }
-        selection = picker
-        status.stringValue = "Drag over the area you want. Press Esc to cancel."
-        capture.title = "Cancel capture"
-        capture.keyEquivalent = "\u{1b}"
-        panel.level = .modalPanel
-        picker.makeKeyAndOrderFront(nil)
     }
 
     @objc private func openScreenRecordingSettings() {
@@ -179,60 +178,32 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSWorkspace.shared.open(url)
     }
 
-    private func finishSelection(_ area: CGRect?, displayID: CGDirectDisplayID, displaySize: CGSize) {
-        guard let picker = selection else { return }
-        selection = nil
-        picker.orderOut(nil)
-        panel.level = .floating
-        capture.title = "Capture area"
-        capture.keyEquivalent = ""
-        guard let area else {
-            status.stringValue = "Capture canceled."
-            if NSApp.isActive {
-                panel.makeKeyAndOrderFront(nil)
-            }
-            return
-        }
+    private func takeScreenshot() async throws -> Data? {
+        let imageURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unimate-capture-\(UUID().uuidString).png")
 
-        capturing = true
-        capture.isEnabled = false
-        status.stringValue = "Capturing selected area…"
-        Task {
-            defer {
-                capturing = false
-                capture.isEnabled = true
-                // Return to the dock so the user can see the preview or capture error.
-                showDock()
+        return try await withCheckedThrowingContinuation { continuation in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            process.arguments = ["-i", "-s", "-x", imageURL.path]
+            process.terminationHandler = { finishedProcess in
+                defer { try? FileManager.default.removeItem(at: imageURL) }
+                guard finishedProcess.terminationStatus == 0 else {
+                    continuation.resume(throwing: CaptureError.commandFailed)
+                    return
+                }
+                continuation.resume(returning: try? Data(contentsOf: imageURL))
             }
             do {
-                let image = try await takeScreenshot(of: area, displayID: displayID, displaySize: displaySize)
-                setPreview(NSImage(cgImage: image, size: .zero))
-                status.stringValue = "\(image.width) × \(image.height) · local preview"
-            } catch CaptureError.displayChanged {
-                status.stringValue = "Display changed. Select the area again."
+                try process.run()
+                DispatchQueue.global().asyncAfter(deadline: .now() + 120) {
+                    if process.isRunning { process.terminate() }
+                }
             } catch {
-                status.stringValue = "Couldn’t capture that area. Check screen access and try again."
+                try? FileManager.default.removeItem(at: imageURL)
+                continuation.resume(throwing: error)
             }
         }
-    }
-
-    private func takeScreenshot(of area: CGRect, displayID: CGDirectDisplayID, displaySize: CGSize) async throws -> CGImage {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        guard let display = content.displays.first(where: { $0.displayID == displayID }),
-              display.frame.size == displaySize
-        else {
-            throw CaptureError.displayChanged
-        }
-        let ownProcess = ProcessInfo.processInfo.processIdentifier
-        let ownApplication = content.applications.filter { $0.processID == ownProcess }
-        let filter = SCContentFilter(display: display, excludingApplications: ownApplication, exceptingWindows: [])
-        let config = SCStreamConfiguration()
-        config.sourceRect = area
-        config.width = Int((area.width * CGFloat(filter.pointPixelScale)).rounded(.up))
-        config.height = Int((area.height * CGFloat(filter.pointPixelScale)).rounded(.up))
-        config.showsCursor = false
-        config.capturesAudio = false
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
     private func setPreview(_ image: NSImage?) {
@@ -262,115 +233,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private enum CaptureError: Error {
-        case displayChanged
-    }
-}
-
-@MainActor
-private final class SelectionPanel: NSPanel {
-    var didFinish: ((CGRect?) -> Void)?
-
-    init(frame: CGRect) {
-        super.init(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = false
-        isReleasedWhenClosed = false
-        level = .floating
-        hidesOnDeactivate = false
-        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        setFrame(frame, display: false)
-        contentView = SelectionView(frame: NSRect(origin: .zero, size: frame.size)) { [weak self] area in
-            self?.didFinish?(area)
-        }
-    }
-
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 {
-            didFinish?(nil)
-        } else {
-            super.keyDown(with: event)
-        }
-    }
-}
-
-@MainActor
-private final class SelectionView: NSView {
-    private let finish: (CGRect?) -> Void
-    private var start: CGPoint?
-    private var region: CGRect = .zero
-
-    init(frame: CGRect, finish: @escaping (CGRect?) -> Void) {
-        self.finish = finish
-        super.init(frame: frame)
-    }
-
-    required init?(coder: NSCoder) { nil }
-    override var isFlipped: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .crosshair)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        start = convert(event.locationInWindow, from: nil)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        updateRegion(with: event)
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        updateRegion(with: event)
-        start = nil
-        if region.width >= 8, region.height >= 8 {
-            finish(region)
-        } else {
-            region = .zero
-            needsDisplay = true
-        }
-    }
-
-    private func updateRegion(with event: NSEvent) {
-        guard let start else { return }
-        let end = convert(event.locationInWindow, from: nil)
-        region = CGRect(
-            x: min(start.x, end.x), y: min(start.y, end.y),
-            width: abs(end.x - start.x), height: abs(end.y - start.y)
-        ).integral.intersection(bounds)
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.clear.setFill()
-        dirtyRect.fill(using: .copy)
-        let dimmed = NSBezierPath(rect: bounds)
-        if !region.isEmpty {
-            dimmed.appendRect(region)
-        }
-        dimmed.windingRule = .evenOdd
-        NSColor.black.withAlphaComponent(0.43).setFill()
-        dimmed.fill()
-
-        if !region.isEmpty {
-            NSColor.white.setStroke()
-            let border = NSBezierPath(rect: region.insetBy(dx: 1, dy: 1))
-            border.lineWidth = 2
-            border.stroke()
-        } else {
-            let message = NSAttributedString(string: "Drag around the area to capture  ·  Esc to cancel", attributes: [
-                .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
-                .foregroundColor: NSColor.white
-            ])
-            let size = message.size()
-            let label = CGRect(x: (bounds.width - size.width) / 2, y: 44, width: size.width, height: size.height)
-            NSColor.black.withAlphaComponent(0.8).setFill()
-            NSBezierPath(roundedRect: label.insetBy(dx: -14, dy: -8), xRadius: 8, yRadius: 8).fill()
-            message.draw(in: label)
-        }
+        case commandFailed
+        case invalidImage
     }
 }

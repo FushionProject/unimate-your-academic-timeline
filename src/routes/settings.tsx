@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, KeyRound, Loader2, LogOut, Moon, Puzzle, Sun, UserRound } from "lucide-react";
 import { ProtectedRoute } from "../components/protected-route";
 import { useTheme } from "../components/theme-provider";
@@ -18,9 +18,13 @@ function Settings() {
   const { user, requestPasswordReset, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
   const { data: isPro, isLoading: planLoading, isError: planError } = useIsPro();
+  const [isMacDesktop, setIsMacDesktop] = useState(false);
   const navigate = useNavigate();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState<"reset" | "signout" | null>(null);
+  useEffect(() => {
+    setIsMacDesktop(/Macintosh|Mac OS X/i.test(navigator.userAgent));
+  }, []);
   if (!user) return null;
 
   const resetPassword = async () => {
@@ -58,7 +62,7 @@ function Settings() {
           Settings
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Manage your account, plan, appearance, and Browser Companion.
+          Manage your account, plan, appearance, and Companion.
         </p>
 
         <section className="mt-7 flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between sm:p-7">
@@ -118,27 +122,41 @@ function Settings() {
             <div className="flex gap-3">
               <Puzzle className="h-5 w-5 text-primary" />
               <div>
-                <h2 className="font-semibold">Browser Companion</h2>
+                <h2 className="font-semibold">Companion</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {planLoading
                     ? "Checking your Companion access…"
                     : planError
                       ? "We couldn't check your Companion access right now. Your plan is unchanged — refresh to try again."
                       : isPro
-                        ? "Your Pro account includes Companion access. Open setup to check installation availability and connect this same account."
-                        : "Browser Companion is available with UniMate Pro."}
+                        ? isMacDesktop
+                          ? "Keep a small UniMate dock beside any app. Capture an area, review it on your Mac, and add it to Ask when you’re ready."
+                          : "Your Pro account includes the Browser Companion for help as you study."
+                        : isMacDesktop
+                          ? "The floating Mac dock and Browser Companion are available with UniMate Pro."
+                          : "Browser Companion is available with UniMate Pro."}
                 </p>
               </div>
             </div>
             {!planLoading &&
               !planError &&
               (isPro ? (
-                <Link
-                  to="/companion-setup"
-                  className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
-                >
-                  Set up Browser Companion
-                </Link>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  {isMacDesktop && (
+                    <a
+                      href="unimate-companion://show"
+                      className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                    >
+                      Open floating desktop dock
+                    </a>
+                  )}
+                  <Link
+                    to="/companion-setup"
+                    className={`${isMacDesktop ? "border border-border bg-background" : "bg-primary text-primary-foreground"} inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold`}
+                  >
+                    Browser Companion setup
+                  </Link>
+                </div>
               ) : (
                 <Link
                   to="/upgrade"
@@ -147,6 +165,12 @@ function Settings() {
                   Upgrade to Pro
                 </Link>
               ))}
+            {isPro && isMacDesktop && !planLoading && !planError && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Install and open UniMate Companion on this Mac first. Your screen stays on your
+                device until you choose to share an image in Ask.
+              </p>
+            )}
           </section>
 
           <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-card)] sm:p-7 lg:col-span-2">
