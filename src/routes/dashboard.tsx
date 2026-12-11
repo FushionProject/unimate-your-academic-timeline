@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarDays,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   Circle,
   Clock3,
@@ -115,6 +116,7 @@ function Dashboard() {
   const [companionInstalled, setCompanionInstalled] = useState(false);
   const [semesterEndInput, setSemesterEndInput] = useState(semesterEndDate ?? "");
   const [semesterDateMessage, setSemesterDateMessage] = useState("");
+  const pressureMapRef = useRef<HTMLDivElement>(null);
   const storeUrl = getCompanionStoreUrl(import.meta.env.VITE_COMPANION_STORE_URL);
   const { data: isPro, isLoading: proLoading, isError: proError } = useIsPro();
 
@@ -144,6 +146,13 @@ function Dashboard() {
     [courseFilter, pressureItems, typeFilter],
   );
   const weeks = useMemo(() => buildSemesterWeeks(filteredItems), [filteredItems]);
+  useEffect(() => {
+    const map = pressureMapRef.current;
+    if (!map || weeks.length !== 52) return;
+    // Open around this week so the next deadlines are visible, with the earlier
+    // part of the academic year one short scroll away.
+    map.scrollLeft = 25 * 64;
+  }, [weeks]);
   const outsideMapCount =
     filteredItems.length - weeks.reduce((count, week) => count + week.items.length, 0);
   const dailyBrief = useMemo(() => buildDailyBrief(pressureItems), [pressureItems]);
@@ -597,8 +606,39 @@ function Dashboard() {
                     Recent and upcoming weeks. Darker weeks have more unfinished deadlines close
                     together.
                   </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Scroll through the academic year to see earlier and later weeks.
+                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      pressureMapRef.current?.scrollBy({
+                        left: -Math.max(240, pressureMapRef.current.clientWidth * 0.7),
+                        behavior: "smooth",
+                      })
+                    }
+                    aria-label="Scroll semester pressure to earlier weeks"
+                    aria-controls="semester-pressure-scroll"
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-border bg-background text-muted-foreground transition hover:text-foreground"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      pressureMapRef.current?.scrollBy({
+                        left: Math.max(240, pressureMapRef.current.clientWidth * 0.7),
+                        behavior: "smooth",
+                      })
+                    }
+                    aria-label="Scroll semester pressure to later weeks"
+                    aria-controls="semester-pressure-scroll"
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-border bg-background text-muted-foreground transition hover:text-foreground"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
                   <Filter className="h-4 w-4 text-muted-foreground" />
                   <select
                     value={courseFilter}
@@ -631,7 +671,14 @@ function Dashboard() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto pb-2">
+              <div
+                id="semester-pressure-scroll"
+                ref={pressureMapRef}
+                role="region"
+                aria-label="Semester pressure by week"
+                tabIndex={0}
+                className="overflow-x-auto overscroll-x-contain pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
                 <div className="grid min-w-max grid-flow-col auto-cols-[56px] gap-2">
                   {weeks.map((week) => (
                     <button

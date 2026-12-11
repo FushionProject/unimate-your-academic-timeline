@@ -1,4 +1,4 @@
-import { addWeeks, differenceInCalendarWeeks, endOfWeek, format, startOfWeek } from "date-fns";
+import { addWeeks, endOfWeek, format, startOfWeek } from "date-fns";
 import type { Assignment, Course } from "./courses";
 
 export type AcademicItemType = "exam" | "project" | "paper" | "quiz" | "assignment";
@@ -88,28 +88,12 @@ export function buildPressureItems(assignments: Assignment[], courses: Course[])
 }
 
 export function buildSemesterWeeks(items: PressureItem[], today = new Date()): PressureWeek[] {
-  const openDates = items
-    .filter((item) => !item.completed)
-    .map((item) => new Date(item.due_at))
-    .sort((left, right) => left.getTime() - right.getTime());
-  const earliest = openDates[0];
-  const latest = openDates[openDates.length - 1];
   const currentWeek = startOfWeek(today, { weekStartsOn: 1 });
-  // Retained work from an earlier term must not push this term off the map.
-  // Keep a little recent catch-up context; older dates remain in the timeline.
-  const earliestVisibleWeek = addWeeks(currentWeek, -4);
-  const firstWeek =
-    earliest && earliest < currentWeek
-      ? startOfWeek(earliest < earliestVisibleWeek ? earliestVisibleWeek : earliest, {
-          weekStartsOn: 1,
-        })
-      : currentWeek;
-  const minimumEnd = addWeeks(firstWeek, 15);
-  const desiredEnd = latest && latest > minimumEnd ? latest : minimumEnd;
-  const weekCount = Math.min(
-    26,
-    Math.max(16, differenceInCalendarWeeks(desiredEnd, firstWeek, { weekStartsOn: 1 }) + 1),
-  );
+  // Keep a full academic-year window around today. The dashboard makes this
+  // strip horizontally scrollable so past and future semester dates stay easy
+  // to reach without letting ancient retained items expand it forever.
+  const firstWeek = addWeeks(currentWeek, -26);
+  const weekCount = 52;
 
   return Array.from({ length: weekCount }, (_, index) => {
     const start = addWeeks(firstWeek, index);

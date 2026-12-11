@@ -51,6 +51,7 @@ export const Route = createFileRoute("/ask")({
     workspace?: string;
     resource?: string;
     assignment?: string;
+    newChat?: string;
   } => ({
     prompt: typeof search.prompt === "string" ? search.prompt.slice(0, 4000) : undefined,
     course: typeof search.course === "string" ? search.course.slice(0, 100) : undefined,
@@ -58,6 +59,7 @@ export const Route = createFileRoute("/ask")({
     workspace: validStudyId(search.workspace),
     resource: validStudyId(search.resource),
     assignment: typeof search.assignment === "string" ? search.assignment.slice(0, 160) : undefined,
+    newChat: search.newChat === "1" ? "1" : undefined,
   }),
   component: () => (
     <ProtectedRoute>
@@ -373,6 +375,7 @@ function Ask({
   onDraftChange: (value: string) => void;
 }) {
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
   const [question, setQuestionState] = useState(initialDraft ?? search.prompt ?? "");
   const questionValueRef = useRef(question);
   const setQuestion = useCallback(
@@ -422,6 +425,7 @@ function Ask({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const questionInputRef = useRef<HTMLTextAreaElement>(null);
   const historyRequestRef = useRef(0);
+  const handledNewChatRef = useRef(false);
   const activeUserIdRef = useRef<string | null>(null);
   const selectedConversationIdRef = useRef<string | null>(null);
   const localMessageIdsRef = useRef(new Set<string>());
@@ -550,11 +554,59 @@ function Ask({
 
   const refreshConversationDashboard = useCallback(async () => {
     if (!userId) return;
+    if (search.newChat !== "1") handledNewChatRef.current = false;
     setConversationBusy(true);
     setHistoryNotice("");
     try {
       let dashboard = await loadConversationDashboard(userId);
       if (activeUserIdRef.current !== userId) return;
+      let newConversation: CompanionConversation | null = null;
+      if (search.newChat === "1" && !handledNewChatRef.current) {
+        handledNewChatRef.current = true;
+        const timestamp = new Date().toLocaleString([], {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        });
+        newConversation = await createCompanionConversation(
+          userId,
+          search.assignment || `Study help · ${timestamp}`,
+        );
+        if (activeUserIdRef.current !== userId) return;
+        let activeBrowserConversationId = dashboard.activeBrowserConversationId;
+        if (!activeBrowserConversationId) {
+          try {
+            await setBrowserConversation(userId, newConversation.id);
+            activeBrowserConversationId = newConversation.id;
+          } catch {
+            // The fresh Ask chat remains usable even if Companion selection
+            // cannot be updated right now.
+          }
+        }
+        dashboard = {
+          conversations: [newConversation, ...dashboard.conversations],
+          activeBrowserConversationId,
+        };
+        setQuestion(search.prompt || "");
+        if (search.assignment) {
+          setAssignmentSeed({
+            conversationId: newConversation.id,
+            title: search.assignment,
+            courseId: search.course || "",
+          });
+        }
+        setConversationNotice("Fresh chat started. Your other conversations are saved.");
+        void navigate({
+          to: "/ask",
+          search: (previous) => {
+            const next = { ...previous };
+            delete next.newChat;
+            return next;
+          },
+          replace: true,
+        });
+      }
       if (dashboard.conversations.length === 0) {
         const firstConversation = await createCompanionConversation(userId, "My first chat");
         await setBrowserConversation(userId, firstConversation.id);
@@ -567,12 +619,14 @@ function Ask({
       setConversations(dashboard.conversations);
       setActiveBrowserConversationId(dashboard.activeBrowserConversationId);
       setSelectedConversationId((current) =>
-        search.conversation &&
-        dashboard.conversations.some((item) => item.id === search.conversation)
-          ? search.conversation
-          : current && dashboard.conversations.some((item) => item.id === current)
-            ? current
-            : dashboard.activeBrowserConversationId || dashboard.conversations[0]?.id || null,
+        newConversation
+          ? newConversation.id
+          : search.conversation &&
+              dashboard.conversations.some((item) => item.id === search.conversation)
+            ? search.conversation
+            : current && dashboard.conversations.some((item) => item.id === current)
+              ? current
+              : dashboard.activeBrowserConversationId || dashboard.conversations[0]?.id || null,
       );
       if (
         search.conversation &&
@@ -587,7 +641,16 @@ function Ask({
     } finally {
       setConversationBusy(false);
     }
-  }, [userId, search.conversation]);
+  }, [
+    userId,
+    search.conversation,
+    search.newChat,
+    search.assignment,
+    search.course,
+    search.prompt,
+    navigate,
+    setQuestion,
+  ]);
 
   // Ask UniMate and the Browser Companion share the same authenticated chat log.
   useEffect(() => {

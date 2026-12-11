@@ -43,7 +43,7 @@ export function useJourneyExperience() {
 }
 
 export function askJourneyHref(prompt: string, course?: string) {
-  const search = new URLSearchParams({ prompt });
+  const search = new URLSearchParams({ prompt, newChat: "1" });
   if (course) search.set("course", course);
   return `/ask?${search.toString()}`;
 }
