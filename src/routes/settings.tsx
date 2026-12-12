@@ -129,12 +129,8 @@ function Settings() {
                     : planError
                       ? "We couldn't check your Companion access right now. Your plan is unchanged — refresh to try again."
                       : isPro
-                        ? isMacDesktop
-                          ? "Keep a small UniMate dock beside any app. Capture an area, review it on your Mac, and add it to Ask when you’re ready."
-                          : "Your Pro account includes the Browser Companion for help as you study."
-                        : isMacDesktop
-                          ? "The floating Mac dock and Browser Companion are available with UniMate Pro."
-                          : "Browser Companion is available with UniMate Pro."}
+                        ? "Get screen help directly in Ask. Choose a tab, window or screen, review one screenshot, and send your question. No separate app needed."
+                        : "Screen help and Companion are available with UniMate Pro."}
                 </p>
               </div>
             </div>
@@ -142,17 +138,23 @@ function Settings() {
               !planError &&
               (isPro ? (
                 <div className="mt-5 flex flex-wrap gap-3">
+                  <Link
+                    to="/ask"
+                    className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                  >
+                    Use in UniMate
+                  </Link>
                   {isMacDesktop && (
                     <a
                       href="unimate-companion://show"
-                      className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                      className="inline-flex min-h-11 items-center rounded-xl border border-border px-4 text-sm font-semibold"
                     >
-                      Open floating desktop dock
+                      Mac dock (preview)
                     </a>
                   )}
                   <Link
                     to="/companion-setup"
-                    className={`${isMacDesktop ? "border border-border bg-background" : "bg-primary text-primary-foreground"} inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold`}
+                    className="inline-flex min-h-11 items-center rounded-xl border border-border bg-background px-4 text-sm font-semibold"
                   >
                     Browser Companion setup
                   </Link>
@@ -165,10 +167,11 @@ function Settings() {
                   Upgrade to Pro
                 </Link>
               ))}
-            {isPro && isMacDesktop && !planLoading && !planError && (
+            {isPro && !planLoading && !planError && (
               <p className="mt-3 text-xs text-muted-foreground">
-                Install and open UniMate Companion on this Mac first. Your screen stays on your
-                device until you choose to share an image in Ask.
+                For the optional extension, open Browser Companion setup to check installation
+                availability.
+                {isMacDesktop && " The Mac dock requires a separate download."}
               </p>
             )}
           </section>

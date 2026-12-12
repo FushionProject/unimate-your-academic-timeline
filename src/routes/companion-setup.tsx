@@ -45,10 +45,32 @@ function CompanionSetup() {
           </p>
         </header>
 
+        <section className="mt-8 rounded-3xl border border-primary/25 bg-primary/5 p-6 sm:p-8">
+          <h2 className="text-xl font-semibold">Start right here in UniMate</h2>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            Open Ask, choose Capture screen, and pick a tab, window or screen in your browser.
+            UniMate takes one still image and stops sharing. Review it, add your question, and
+            choose Send. Follow-up questions stay in the same chat without taking another
+            screenshot.
+          </p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            No download required. If screen sharing isn’t available in your browser, paste or attach
+            a screenshot instead.
+          </p>
+          {(isPro || access === "free") && (
+            <Link
+              to={isPro ? "/ask" : "/upgrade"}
+              className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
+            >
+              {isPro ? "Use in UniMate" : "Explore UniMate Pro"}
+            </Link>
+          )}
+        </section>
+
         <section className="mt-8 grid overflow-hidden rounded-3xl border border-border bg-card shadow-[var(--shadow-card)] md:grid-cols-[1fr_0.75fr]">
           <div className="p-6 sm:p-8">
             <h2 className="text-xl font-semibold">
-              {isPro ? "Let’s get you connected" : "Your path to Companion"}
+              {isPro ? "Optional: use the browser extension" : "Your path to the browser extension"}
             </h2>
             <ol className="mt-6 space-y-5">
               <SetupStep number="1" title="Confirm Companion access">

@@ -18,6 +18,7 @@ import {
   GraduationCap,
   ArrowUpRight,
   Paperclip,
+  Camera,
   X,
 } from "lucide-react";
 import { askUniMate, askUniMateAboutScreenshot, UniMateApiError } from "../functions/ask-unimate";
@@ -35,6 +36,7 @@ import { StudyResourceSave } from "../components/study-resources";
 import { listStudyWorkspace, type StudyItem } from "../lib/study-workspace";
 import { prepareScreenshot } from "../lib/screenshot-attachment";
 import { installDesktopAttachmentReceiver } from "../lib/desktop-companion-bridge";
+import { captureScreen } from "../lib/capture-screen";
 import {
   createCompanionConversation,
   deleteCompanionConversation,
@@ -870,7 +872,7 @@ function Ask({
   };
 
   const attachScreenshot = useCallback(
-    async (file: File) => {
+    async (source: File | "screen") => {
       if (!userId || !selectedConversationId || historyLoading || sendingRef.current) return false;
       const conversationId = selectedConversationId;
       screenshotPreparationRef.current?.abort();
@@ -879,6 +881,7 @@ function Ask({
       setPreparingScreenshot(true);
       setScreenshotNotice("");
       try {
+        const file = source === "screen" ? await captureScreen(controller.signal) : source;
         const dataUrl = await prepareScreenshot(file, controller.signal);
         if (
           controller.signal.aborted ||
@@ -894,7 +897,14 @@ function Ask({
       } catch (error) {
         if (!controller.signal.aborted) {
           setScreenshotNotice(
-            error instanceof Error ? error.message : "That screenshot could not be attached.",
+            error instanceof Error && ["NotAllowedError", "AbortError"].includes(error.name)
+              ? "No capture added. If you didn’t cancel, check screen-sharing access for this browser or attach a screenshot."
+              : error instanceof Error &&
+                  ["InvalidStateError", "NotReadableError", "NotFoundError"].includes(error.name)
+                ? "Your browser couldn’t read that screen. Try a tab instead, or paste a screenshot."
+                : error instanceof Error
+                  ? error.message
+                  : "That screenshot could not be attached.",
           );
         }
         return false;
@@ -1080,6 +1090,35 @@ function Ask({
     questionInputRef.current?.focus();
   };
 
+  const screenButton = !inDesktop && (
+    <button
+      type="button"
+      disabled={
+        !selectedConversationId ||
+        historyLoading ||
+        loading ||
+        preparingScreenshot ||
+        conversationBusy
+      }
+      onClick={() => {
+        questionInputRef.current?.closest(".ask-composer")?.scrollIntoView({ block: "center" });
+        void attachScreenshot("screen");
+      }}
+      className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
+    >
+      {preparingScreenshot ? (
+        <LoaderCircle className="h-4 w-4 animate-spin" />
+      ) : (
+        <Camera className="h-4 w-4" />
+      )}
+      {preparingScreenshot
+        ? "Preparing image…"
+        : screenshot
+          ? "Retake screenshot"
+          : "Capture screen"}
+    </button>
+  );
+
   return (
     <main className="ask-layout mx-auto flex min-h-[calc(100dvh-10rem)] max-w-7xl flex-col px-3 py-5 sm:px-6 sm:py-7">
       <header className="ask-heading mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -1099,6 +1138,7 @@ function Ask({
             ? `${Math.max(0, usage.limit - usage.used)} messages left this month`
             : `${PRO_PLAN.textMonthly} messages / month`}
         </Link>
+        {screenButton}
         <button
           type="button"
           onClick={() => void handleStartAssignment()}
@@ -1628,6 +1668,14 @@ function Ask({
 
           {/* Input Bar */}
           <div className="ask-composer border-t border-border/60 bg-background/80 p-3 pb-24 backdrop-blur sm:p-4 sm:pb-4">
+            {!inDesktop && (
+              <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-3">
+                {screenButton}
+                <p className="min-w-36 flex-1 text-xs leading-5 text-muted-foreground">
+                  Choose a tab, window or screen. Sharing stops after one image. No audio.
+                </p>
+              </div>
+            )}
             {historyNotice && (
               <div className="mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                 <span>{historyNotice}</span>
@@ -1689,11 +1737,15 @@ function Ask({
               className="mx-auto max-w-3xl rounded-2xl border border-border bg-background p-2 shadow-sm focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10"
             >
               {screenshot && (
-                <div className="mx-2 mb-2 flex items-start gap-3 rounded-xl border border-border p-2">
+                <div className="mx-2 mb-2 flex flex-wrap items-start gap-3 rounded-xl border border-border p-2">
                   <img
                     src={screenshot}
                     alt="Screenshot attached to your draft"
-                    className="max-h-36 max-w-[60%] rounded-lg object-contain"
+                    className={
+                      inDesktop
+                        ? "max-h-36 max-w-[60%] rounded-lg object-contain"
+                        : "max-h-[40vh] w-full rounded-lg bg-muted object-contain"
+                    }
                   />
                   <p className="flex-1 py-1 text-xs leading-5 text-muted-foreground">
                     Send shares this image with UniMate and its AI provider.

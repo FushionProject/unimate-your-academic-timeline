@@ -33,6 +33,7 @@ function markup(overrides = {}) {
     exports: {},
     require: () => jsx,
     inDesktop: true,
+    screenButton: null,
     search: {},
     usage: { limit: 750, used: 3 },
     PRO_PLAN: { textMonthly: 750 },

@@ -200,7 +200,8 @@ for (const boundary of ["signout", "account-switch", "unmount"]) {
   let questionFromGate;
   const search = { prompt: "Original handoff", course: "course-a" };
   const context = vm.createContext({
-    Route: { useSearch: () => search },
+    Route: { useSearch: () => search, useNavigate: () => () => {} },
+    window: { __unimateDesktop: false },
     useState: (initial) => {
       const slot = cursor++;
       if (!(slot in slots)) slots[slot] = initial;
@@ -438,6 +439,7 @@ for (const [path, name] of [
     useAuth: () => ({ user: { email: "student@example.test" } }),
     useTheme: () => ({ theme: "light" }),
     useIsPro: () => ({ data: true, isLoading: false, isError: false }),
+    useEffect: () => {},
     useNavigate: () => () => {},
     useState: (initial) => [initial, () => {}],
     LegalPage: ({ children }) => createElement("main", null, children),
@@ -472,7 +474,11 @@ for (const [path, name] of [
     html,
     /Browser Companion ready|verified Chrome Web Store|can install the extension/,
   );
-  if (name === "Settings") assert.match(html, /check installation availability/);
+  if (name === "Settings") {
+    assert.match(html, /check installation availability/);
+    assert.match(html, /href="\/ask"/);
+    assert.match(html, /Use in UniMate/);
+  }
   if (name === "Support") assert.match(html, /When a Chrome Web Store link is available/);
   if (name === "ClassicHome") assert.match(html, /Browser Companion setup · Pro/);
 }

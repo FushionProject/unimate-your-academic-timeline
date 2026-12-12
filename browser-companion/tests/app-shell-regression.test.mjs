@@ -9,7 +9,12 @@ const sidebar = fs.readFileSync(
 
 assert.match(
   rootRoute,
-  /\{\(!isPublicPage \|\| classic\) && <Sidebar \/>\}/,
+  /const compact = inDesktop && pathname === "\/ask";/,
+  "only embedded desktop Ask can suppress the signed-in website sidebar",
+);
+assert.match(
+  rootRoute,
+  /\{!compact && \(!isPublicPage \|\| classic\) && <Sidebar \/>\}/,
   "public premium pages should stay focused while classic keeps the application sidebar",
 );
 assert.doesNotMatch(
